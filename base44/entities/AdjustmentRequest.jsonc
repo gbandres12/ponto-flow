@@ -1,0 +1,41 @@
+{
+  "name": "AdjustmentRequest",
+  "type": "object",
+  "properties": {
+    "employee_id": {
+      "type": "string"
+    },
+    "employee_name": {
+      "type": "string"
+    },
+    "punch_record_id": {
+      "type": "string"
+    },
+    "original_timestamp": {
+      "type": "string"
+    },
+    "requested_timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "approved",
+        "rejected"
+      ],
+      "default": "pending"
+    },
+    "manager_notes": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "employee_id",
+    "reason"
+  ]
+}

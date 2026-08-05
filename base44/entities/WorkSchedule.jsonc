@@ -1,0 +1,45 @@
+{
+  "name": "WorkSchedule",
+  "type": "object",
+  "properties": {
+    "employee_id": {
+      "type": "string"
+    },
+    "employee_name": {
+      "type": "string"
+    },
+    "day_of_week": {
+      "type": "string",
+      "enum": [
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday"
+      ]
+    },
+    "start_time": {
+      "type": "string"
+    },
+    "end_time": {
+      "type": "string"
+    },
+    "break_start": {
+      "type": "string"
+    },
+    "break_end": {
+      "type": "string"
+    },
+    "weekly_hours": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "employee_id",
+    "day_of_week",
+    "start_time",
+    "end_time"
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "name": "PunchRecord",
+  "type": "object",
+  "properties": {
+    "employee_id": {
+      "type": "string"
+    },
+    "employee_name": {
+      "type": "string"
+    },
+    "punch_type": {
+      "type": "string",
+      "enum": [
+        "in",
+        "out"
+      ],
+      "default": "in"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "work_date": {
+      "type": "string",
+      "format": "date"
+    },
+    "latitude": {
+      "type": "number"
+    },
+    "longitude": {
+      "type": "number"
+    },
+    "location_accuracy": {
+      "type": "number"
+    },
+    "photo_url": {
+      "type": "string"
+    },
+    "face_verified": {
+      "type": "boolean",
+      "default": false
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "approved",
+        "rejected"
+      ],
+      "default": "approved"
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "employee_id",
+    "punch_type",
+    "timestamp"
+  ]
+}
