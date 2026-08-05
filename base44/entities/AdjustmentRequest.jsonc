@@ -8,6 +8,9 @@
     "employee_name": {
       "type": "string"
     },
+    "store_id": {
+      "type": "string"
+    },
     "punch_record_id": {
       "type": "string"
     },
@@ -37,5 +40,40 @@
   "required": [
     "employee_id",
     "reason"
-  ]
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "data.store_id": "{{user.data.store_id}}"
+        },
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "create": {},
+    "update": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
 }

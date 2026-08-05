@@ -13,6 +13,7 @@ import TimeHistory from '@/pages/TimeHistory';
 import HourBank from '@/pages/HourBank';
 import Adjustments from '@/pages/Adjustments';
 import Schedules from '@/pages/Schedules';
+import Employees from '@/pages/Employees';
 // Add page imports here
 
 const AuthenticatedApp = () => {
@@ -48,6 +49,7 @@ const AuthenticatedApp = () => {
         <Route path="/banco-horas" element={<HourBank />} />
         <Route path="/ajustes" element={<Adjustments />} />
         <Route path="/escalas" element={<Schedules />} />
+        <Route path="/funcionarios" element={<Employees />} />
       </Route>
       <Route path="*" element={<PageNotFound />} />
     </Routes>

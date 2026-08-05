@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Outlet, NavLink, useLocation } from "react-router-dom";
-import { Clock, LayoutDashboard, History, Hourglass, FileCheck, CalendarDays, Menu, X } from "lucide-react";
+import { Clock, LayoutDashboard, History, Hourglass, FileCheck, CalendarDays, Users, Menu, X } from "lucide-react";
 
 const navItems = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
@@ -9,6 +9,7 @@ const navItems = [
   { to: "/banco-horas", label: "Banco de Horas", icon: Hourglass },
   { to: "/ajustes", label: "Ajustes", icon: FileCheck },
   { to: "/escalas", label: "Escalas", icon: CalendarDays },
+  { to: "/funcionarios", label: "Funcionários", icon: Users },
 ];
 
 export default function Layout() {

@@ -8,6 +8,9 @@
     "employee_name": {
       "type": "string"
     },
+    "store_id": {
+      "type": "string"
+    },
     "day_of_week": {
       "type": "string",
       "enum": [
@@ -41,5 +44,34 @@
     "day_of_week",
     "start_time",
     "end_time"
-  ]
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "data.store_id": "{{user.data.store_id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
 }

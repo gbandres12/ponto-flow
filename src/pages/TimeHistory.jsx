@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { LogIn, LogOut, MapPin, CheckCircle2, Search, Clock } from "lucide-react";
+import { LogIn, LogOut, MapPin, CheckCircle2, Search, Clock, Download, Loader2 } from "lucide-react";
+import jsPDF from "jspdf";
 
 export default function TimeHistory() {
   const [records, setRecords] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -39,6 +41,57 @@ export default function TimeHistory() {
 
   const groups = groupByDate(filtered);
 
+  function exportPDF() {
+    setExporting(true);
+    try {
+      const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+      const pageW = doc.internal.pageSize.getWidth();
+      const pageH = doc.internal.pageSize.getHeight();
+      const margin = 14;
+      let y = margin;
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(16);
+      doc.text("VibePunch — Relatório de Ponto", margin, y);
+      y += 6;
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9);
+      doc.setTextColor(110);
+      doc.text(`Gerado em ${new Date().toLocaleString("pt-BR")} · ${filtered.length} marcação(ões)`, margin, y);
+      doc.setTextColor(0);
+      y += 8;
+
+      groups.forEach(([date, recs]) => {
+        if (y > pageH - 24) { doc.addPage(); y = margin; }
+        doc.setFillColor(240, 240, 240);
+        doc.rect(margin, y, pageW - margin * 2, 7, "F");
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(10);
+        doc.text(new Date(date + "T00:00").toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }), margin + 2, y + 5);
+        y += 9;
+
+        recs.forEach((r) => {
+          if (y > pageH - 14) { doc.addPage(); y = margin; }
+          doc.setFont("helvetica", "normal");
+          doc.setFontSize(9);
+          const tipo = r.punch_type === "in" ? "Entrada" : "Saída";
+          const hora = new Date(r.timestamp).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+          const local = r.latitude ? `${r.latitude.toFixed(4)}, ${r.longitude.toFixed(4)}` : "—";
+          const nome = r.employee_name || "—";
+          doc.text(tipo, margin, y);
+          doc.text(hora, margin + 25, y);
+          doc.text(nome, margin + 45, y);
+          doc.text(local, margin + 110, y);
+          y += 5.5;
+        });
+        y += 3;
+      });
+
+      doc.save(`historico-ponto-${new Date().toISOString().slice(0, 10)}.pdf`);
+    } catch {}
+    setExporting(false);
+  }
+
   return (
     <div className="space-y-6">
       <div>
@@ -56,7 +109,7 @@ export default function TimeHistory() {
             className="w-full pl-9 pr-4 py-2.5 rounded-xl bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-sm placeholder:text-[hsl(0_0%_45%)] focus:outline-none focus:border-indigo-500"
           />
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {["all", "in", "out"].map((f) => (
             <button
               key={f}
@@ -68,6 +121,14 @@ export default function TimeHistory() {
               {f === "all" ? "Todos" : f === "in" ? "Entradas" : "Saídas"}
             </button>
           ))}
+          <button
+            onClick={exportPDF}
+            disabled={exporting || groups.length === 0}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 text-white text-sm font-medium hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors ml-auto"
+          >
+            {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+            Exportar PDF
+          </button>
         </div>
       </div>
 
