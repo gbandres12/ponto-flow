@@ -19,6 +19,7 @@ export default function Register() {
   const [loading, setLoading] = useState(false);
   const [showOtp, setShowOtp] = useState(false);
   const [otpCode, setOtpCode] = useState("");
+  const [accountType, setAccountType] = useState("manager");
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -46,7 +47,10 @@ export default function Register() {
       if (result?.access_token) {
         base44.auth.setToken(result.access_token);
       }
-      window.location.href = safeReturnTo();
+      try {
+        await base44.auth.updateMe({ account_type: accountType });
+      } catch {}
+      window.location.href = "/onboarding";
     } catch (err) {
       setError(err.message || "Invalid verification code");
     } finally {
@@ -68,7 +72,7 @@ export default function Register() {
   };
 
   const handleGoogle = () => {
-    base44.auth.loginWithProvider("google", safeReturnTo());
+    base44.auth.loginWithProvider("google", "/onboarding");
   };
 
   if (showOtp) {
@@ -167,6 +171,38 @@ export default function Register() {
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="space-y-2">
+          <Label>Tipo de conta</Label>
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => setAccountType("manager")}
+              className={`h-12 rounded-lg border text-sm font-medium transition-colors ${
+                accountType === "manager"
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-border text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Sou Gerente
+            </button>
+            <button
+              type="button"
+              onClick={() => setAccountType("employee")}
+              className={`h-12 rounded-lg border text-sm font-medium transition-colors ${
+                accountType === "employee"
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-border text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Sou Funcionário
+            </button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {accountType === "manager"
+              ? "Gerencia lojas, funcionários, escalas e gera QR Codes."
+              : "Registra ponto com QR Code e verificação facial."}
+          </p>
+        </div>
         <div className="space-y-2">
           <Label htmlFor="email">Email</Label>
           <div className="relative">

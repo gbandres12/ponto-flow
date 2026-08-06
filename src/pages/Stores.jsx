@@ -1,0 +1,175 @@
+import React, { useEffect, useState } from "react";
+import { base44 } from "@/api/base44Client";
+import { useAuth } from "@/lib/AuthContext";
+import { Building2, Plus, X, Trash2, Loader2, FileText, MapPin } from "lucide-react";
+import StoreQR from "@/components/StoreQR";
+
+const empty = { name: "", address: "", cnpj: "", manager_name: "" };
+
+export default function Stores() {
+  const { user } = useAuth();
+  const [stores, setStores] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState(empty);
+  const [saving, setSaving] = useState(false);
+  const [storeIds, setStoreIds] = useState([]);
+
+  useEffect(() => {
+    if (user?.data?.store_ids) setStoreIds(user.data.store_ids);
+  }, [user]);
+
+  async function load() {
+    setLoading(true);
+    try {
+      setStores(await base44.entities.Store.list("-created_date"));
+    } catch {}
+    setLoading(false);
+  }
+  useEffect(() => {
+    load();
+  }, []);
+
+  async function create(e) {
+    e.preventDefault();
+    if (!form.name) return;
+    setSaving(true);
+    try {
+      const s = await base44.entities.Store.create({
+        ...form,
+        manager_name: form.manager_name || user?.full_name || "",
+      });
+      const next = [...storeIds, s.id];
+      setStoreIds(next);
+      await base44.auth.updateMe({ store_ids: next });
+      setForm(empty);
+      setShowForm(false);
+      await load();
+    } catch {}
+    setSaving(false);
+  }
+
+  async function remove(s) {
+    if (!confirm(`Excluir a loja "${s.name}"? Os funcionários vinculados permanecerão.`)) return;
+    try {
+      await base44.entities.Store.delete(s.id);
+      const next = storeIds.filter((id) => id !== s.id);
+      setStoreIds(next);
+      await base44.auth.updateMe({ store_ids: next });
+      await load();
+    } catch {}
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-display font-semibold tracking-tight">Lojas</h1>
+          <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">Cadastre suas empresas e gere o QR Code de cada loja para o ponto.</p>
+        </div>
+        <button
+          onClick={() => {
+            setForm(empty);
+            setShowForm(true);
+          }}
+          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-500 text-white text-sm font-medium hover:bg-indigo-400 transition-colors"
+        >
+          <Plus className="w-4 h-4" /> Nova loja
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="flex items-center gap-2 text-sm text-[hsl(0_0%_63.9%)]">
+          <Loader2 className="w-4 h-4 animate-spin" /> Carregando...
+        </div>
+      ) : stores.length === 0 ? (
+        <div className="text-center py-16 text-[hsl(0_0%_63.9%)]">
+          <Building2 className="w-10 h-10 mx-auto mb-3 opacity-40" />
+          <p className="text-sm">Nenhuma loja cadastrada. Crie a primeira para gerar o QR Code.</p>
+        </div>
+      ) : (
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {stores.map((s) => (
+            <div key={s.id} className="space-y-3">
+              <div className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-indigo-500/15 flex items-center justify-center shrink-0">
+                      <Building2 className="w-5 h-5 text-indigo-400" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-medium truncate">{s.name}</div>
+                      <div className="text-xs text-[hsl(0_0%_63.9%)] truncate flex items-center gap-1">
+                        <MapPin className="w-3 h-3 shrink-0" /> {s.address || "—"}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => remove(s)}
+                    className="p-2 rounded-lg hover:bg-rose-500/10 text-[hsl(0_0%_63.9%)] hover:text-rose-400 transition-colors shrink-0"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="mt-3 pt-3 border-t border-[hsl(0_0%_10%)] text-xs space-y-1.5 text-[hsl(0_0%_63.9%)]">
+                  {s.cnpj && (
+                    <div className="flex items-center gap-1.5">
+                      <FileText className="w-3 h-3" /> CNPJ: {s.cnpj}
+                    </div>
+                  )}
+                  {s.manager_name && <div>Gerente: {s.manager_name}</div>}
+                </div>
+              </div>
+              <StoreQR store={s} />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {showForm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={() => setShowForm(false)}>
+          <div className="w-full max-w-lg rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_5%)] p-6" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-5">
+              <h2 className="text-lg font-display font-semibold">Nova loja</h2>
+              <button onClick={() => setShowForm(false)} className="p-2 rounded-lg hover:bg-[hsl(0_0%_14.9%)]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={create} className="space-y-4">
+              <Field label="Nome da loja *">
+                <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputCls} placeholder="Ex: Loja Centro" />
+              </Field>
+              <Field label="Endereço">
+                <input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className={inputCls} placeholder="Rua, número, cidade" />
+              </Field>
+              <Field label="CNPJ">
+                <input value={form.cnpj} onChange={(e) => setForm({ ...form, cnpj: e.target.value })} className={inputCls} placeholder="00.000.000/0000-00" />
+              </Field>
+              <Field label="Gerente responsável">
+                <input value={form.manager_name} onChange={(e) => setForm({ ...form, manager_name: e.target.value })} className={inputCls} placeholder={user?.full_name || user?.email || ""} />
+              </Field>
+              <div className="flex gap-3 pt-2">
+                <button type="button" onClick={() => setShowForm(false)} className="flex-1 py-2.5 rounded-xl border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_10%)]">
+                  Cancelar
+                </button>
+                <button type="submit" disabled={saving} className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-indigo-500 text-white text-sm font-medium hover:bg-indigo-400 disabled:opacity-60">
+                  {saving && <Loader2 className="w-4 h-4 animate-spin" />} Criar loja
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const inputCls = "w-full px-3 py-2.5 rounded-xl bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-sm focus:outline-none focus:border-indigo-500";
+function Field({ label, children }) {
+  return (
+    <label className="block">
+      <span className="block text-xs font-medium text-[hsl(0_0%_63.9%)] mb-1.5">{label}</span>
+      {children}
+    </label>
+  );
+}

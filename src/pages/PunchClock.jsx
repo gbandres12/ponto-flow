@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
-import { Clock, MapPin, Loader2, LogIn, LogOut, CheckCircle2, AlertTriangle } from "lucide-react";
+import { useAuth } from "@/lib/AuthContext";
+import { Clock, MapPin, Loader2, LogIn, LogOut, CheckCircle2, AlertTriangle, QrCode, RotateCcw, Store } from "lucide-react";
 import PunchCamera from "@/components/PunchCamera";
+import QrScanner from "@/components/QrScanner";
 
 export default function PunchClock() {
+  const { user } = useAuth();
   const [coords, setCoords] = useState(null);
   const [locError, setLocError] = useState(null);
   const [locLoading, setLocLoading] = useState(true);
@@ -13,6 +16,8 @@ export default function PunchClock() {
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState(null);
   const [now, setNow] = useState(new Date());
+  const [scannedStore, setScannedStore] = useState(null);
+  const [scanError, setScanError] = useState("");
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
@@ -50,7 +55,25 @@ export default function PunchClock() {
 
   const punchType = lastPunch?.punch_type === "in" ? "out" : "in";
 
+  function handleQrScan(raw) {
+    try {
+      const data = JSON.parse(raw);
+      if (data.v !== "vibepunch" || !data.sid) {
+        setScanError("QR Code inválido.");
+        return;
+      }
+      setScannedStore({ id: data.sid, name: data.sn || "Loja" });
+      setScanError("");
+    } catch {
+      setScanError("QR Code não reconhecido.");
+    }
+  }
+
   async function handlePunch() {
+    if (!scannedStore) {
+      setResult({ error: "Escaneie o QR Code da loja antes de registrar o ponto." });
+      return;
+    }
     if (!coords) {
       setResult({ error: "Localização indisponível. Aguarde o GPS." });
       return;
@@ -66,8 +89,10 @@ export default function PunchClock() {
       const ts = new Date().toISOString();
       const workDate = ts.slice(0, 10);
       const record = await base44.entities.PunchRecord.create({
-        employee_id: "demo-user",
-        employee_name: "Funcionário Demo",
+        employee_id: user?.id || "demo-user",
+        employee_name: user?.full_name || user?.email || "Funcionário",
+        store_id: scannedStore.id,
+        store_name: scannedStore.name,
         punch_type: punchType,
         timestamp: ts,
         work_date: workDate,
@@ -95,7 +120,7 @@ export default function PunchClock() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-display font-semibold tracking-tight">Registrar Ponto</h1>
-        <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">Verificação facial e geolocalização em tempo real.</p>
+        <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">Leia o QR Code da loja, verificação facial e geolocalização.</p>
       </div>
 
       {/* Live clock */}
@@ -112,13 +137,62 @@ export default function PunchClock() {
         )}
       </div>
 
+      {/* QR step */}
+      <div className="space-y-2">
+        <label className="text-xs font-medium text-[hsl(0_0%_63.9%)] uppercase tracking-wider flex items-center gap-2">
+          <QrCode className="w-3.5 h-3.5" /> Loja (QR Code)
+        </label>
+        {scannedStore ? (
+          <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/15 flex items-center justify-center">
+                <Store className="w-5 h-5 text-emerald-400" />
+              </div>
+              <div>
+                <div className="text-sm font-medium text-emerald-300">Loja confirmada</div>
+                <div className="text-xs text-emerald-400/80">{scannedStore.name}</div>
+              </div>
+            </div>
+            <button
+              onClick={() => setScannedStore(null)}
+              className="flex items-center gap-1.5 text-xs text-[hsl(0_0%_63.9%)] hover:text-white"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Escanear novamente
+            </button>
+          </div>
+        ) : (
+          <div className="grid md:grid-cols-2 gap-4">
+            <QrScanner onScan={handleQrScan} />
+            <div className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-5 flex flex-col justify-center">
+              <div className="flex items-center gap-2 text-white font-medium mb-2">
+                <QrCode className="w-4 h-4" /> Aponte para o QR Code da loja
+              </div>
+              <p className="text-xs leading-relaxed text-[hsl(0_0%_63.9%)]">
+                O QR Code fica disponível com o gerente da loja. Escaneie para confirmar onde você está batendo o ponto.
+              </p>
+              {scanError && (
+                <div className="mt-3 flex items-center gap-1.5 text-xs text-rose-400">
+                  <AlertTriangle className="w-3.5 h-3.5" /> {scanError}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
       <div className="grid md:grid-cols-2 gap-5">
         {/* Camera */}
         <div className="space-y-2">
           <label className="text-xs font-medium text-[hsl(0_0%_63.9%)] uppercase tracking-wider flex items-center gap-2">
             <Clock className="w-3.5 h-3.5" /> Verificação Facial
           </label>
-          <PunchCamera onCapture={(blob) => { setPhotoBlob(blob); setPhotoUrl(URL.createObjectURL(blob)); }} capturedUrl={photoUrl} />
+          <PunchCamera
+            onCapture={(blob) => {
+              setPhotoBlob(blob);
+              setPhotoUrl(URL.createObjectURL(blob));
+            }}
+            capturedUrl={photoUrl}
+          />
         </div>
 
         {/* GPS */}
@@ -143,9 +217,18 @@ export default function PunchClock() {
                   <span className="text-sm font-medium">Localização capturada</span>
                 </div>
                 <div className="space-y-1.5 text-sm">
-                  <div className="flex justify-between"><span className="text-[hsl(0_0%_63.9%)]">Latitude</span><span className="tabular-nums font-mono">{coords.latitude.toFixed(6)}</span></div>
-                  <div className="flex justify-between"><span className="text-[hsl(0_0%_63.9%)]">Longitude</span><span className="tabular-nums font-mono">{coords.longitude.toFixed(6)}</span></div>
-                  <div className="flex justify-between"><span className="text-[hsl(0_0%_63.9%)]">Precisão</span><span className="tabular-nums">±{Math.round(coords.accuracy)}m</span></div>
+                  <div className="flex justify-between">
+                    <span className="text-[hsl(0_0%_63.9%)]">Latitude</span>
+                    <span className="tabular-nums font-mono">{coords.latitude.toFixed(6)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[hsl(0_0%_63.9%)]">Longitude</span>
+                    <span className="tabular-nums font-mono">{coords.longitude.toFixed(6)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[hsl(0_0%_63.9%)]">Precisão</span>
+                    <span className="tabular-nums">±{Math.round(coords.accuracy)}m</span>
+                  </div>
                 </div>
               </div>
             )}
@@ -168,7 +251,7 @@ export default function PunchClock() {
       {/* Action */}
       <button
         onClick={handlePunch}
-        disabled={submitting || !coords || !photoBlob}
+        disabled={submitting || !coords || !photoBlob || !scannedStore}
         className={`w-full flex items-center justify-center gap-2.5 py-4 rounded-2xl text-base font-semibold transition-all duration-200 ${
           punchType === "in"
             ? "bg-emerald-500 text-white hover:bg-emerald-400 disabled:bg-emerald-500/40"

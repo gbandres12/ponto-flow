@@ -14,6 +14,8 @@ import HourBank from '@/pages/HourBank';
 import Adjustments from '@/pages/Adjustments';
 import Schedules from '@/pages/Schedules';
 import Employees from '@/pages/Employees';
+import Onboarding from '@/pages/Onboarding';
+import Stores from '@/pages/Stores';
 // Add page imports here
 
 const AuthenticatedApp = () => {
@@ -42,6 +44,7 @@ const AuthenticatedApp = () => {
   // Render the main app
   return (
     <Routes>
+      <Route path="/onboarding" element={<Onboarding />} />
       <Route element={<Layout />}>
         <Route path="/" element={<Home />} />
         <Route path="/ponto" element={<PunchClock />} />
@@ -50,6 +53,7 @@ const AuthenticatedApp = () => {
         <Route path="/ajustes" element={<Adjustments />} />
         <Route path="/escalas" element={<Schedules />} />
         <Route path="/funcionarios" element={<Employees />} />
+        <Route path="/lojas" element={<Stores />} />
       </Route>
       <Route path="*" element={<PageNotFound />} />
     </Routes>

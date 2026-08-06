@@ -1,4 +1,6 @@
 {
+  "name": "User",
+  "type": "object",
   "properties": {
     "role": {
       "type": "string",
@@ -7,11 +9,24 @@
         "admin",
         "user"
       ]
+    },
+    "account_type": {
+      "type": "string",
+      "enum": [
+        "manager",
+        "employee"
+      ],
+      "description": "Tipo de conta: gerente (gestao) ou funcionario (registro de ponto)"
+    },
+    "store_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "IDs das lojas gerenciadas pelo usuario (para gerentes)"
     }
   },
   "required": [
     "role"
-  ],
-  "name": "User",
-  "type": "object"
+  ]
 }

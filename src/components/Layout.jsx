@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Outlet, NavLink, useLocation } from "react-router-dom";
-import { Clock, LayoutDashboard, History, Hourglass, FileCheck, CalendarDays, Users, Menu, X } from "lucide-react";
+import { Clock, LayoutDashboard, History, Hourglass, FileCheck, CalendarDays, Users, Building2, Menu, X } from "lucide-react";
+import { useAuth } from "@/lib/AuthContext";
 
 const navItems = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
@@ -8,13 +9,17 @@ const navItems = [
   { to: "/historico", label: "Histórico", icon: History },
   { to: "/banco-horas", label: "Banco de Horas", icon: Hourglass },
   { to: "/ajustes", label: "Ajustes", icon: FileCheck },
-  { to: "/escalas", label: "Escalas", icon: CalendarDays },
-  { to: "/funcionarios", label: "Funcionários", icon: Users },
+  { to: "/escalas", label: "Escalas", icon: CalendarDays, managerOnly: true },
+  { to: "/funcionarios", label: "Funcionários", icon: Users, managerOnly: true },
+  { to: "/lojas", label: "Lojas", icon: Building2, managerOnly: true },
 ];
 
 export default function Layout() {
   const [open, setOpen] = useState(false);
   const location = useLocation();
+  const { user } = useAuth();
+  const isManager = user?.role === "admin" || user?.data?.account_type === "manager";
+  const visibleNav = navItems.filter((i) => !i.managerOnly || isManager);
 
   return (
     <div className="dark flex min-h-screen bg-[hsl(0_0%_3.9%)] text-[hsl(0_0%_98%)] font-body">
@@ -48,7 +53,7 @@ export default function Layout() {
         </div>
 
         <nav className="p-3 space-y-1">
-          {navItems.map((item) => {
+          {visibleNav.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink
