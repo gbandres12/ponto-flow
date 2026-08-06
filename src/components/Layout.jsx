@@ -22,7 +22,7 @@ export default function Layout() {
   const visibleNav = navItems.filter((i) => !i.managerOnly || isManager);
 
   return (
-    <div className="dark flex min-h-screen bg-[hsl(0_0%_3.9%)] text-[hsl(0_0%_98%)] font-body">
+    <div className="dark flex flex-col lg:flex-row min-h-screen bg-[hsl(0_0%_3.9%)] text-[hsl(0_0%_98%)] font-body">
       {/* Mobile top bar */}
       <div className="lg:hidden sticky top-0 z-40 flex items-center justify-between px-4 h-14 border-b border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_3.9%)]/80 backdrop-blur-xl">
         <div className="flex items-center gap-2">
@@ -44,7 +44,7 @@ export default function Layout() {
       >
         <div className="hidden lg:flex items-center gap-2.5 px-6 h-16 border-b border-[hsl(0_0%_14.9%)]">
           <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
-            <Clock className="w-4.5 h-4.5 text-white" />
+            <Clock className="w-5 h-5 text-white" />
           </div>
           <div>
             <div className="font-display font-semibold tracking-tight text-[15px]">VibePunch</div>
@@ -69,7 +69,7 @@ export default function Layout() {
                   }`
                 }
               >
-                <Icon className="w-4.5 h-4.5 shrink-0" strokeWidth={2} />
+                <Icon className="w-5 h-5 shrink-0" strokeWidth={2} />
                 <span className="font-medium">{item.label}</span>
               </NavLink>
             );
