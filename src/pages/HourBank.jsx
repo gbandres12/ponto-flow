@@ -1,22 +1,47 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { Hourglass, TrendingUp, TrendingDown, Calendar } from "lucide-react";
+// calculo de horas com as 4 marcacoes do dia (entrada, almoco ida/volta, saida)
 
 function calcHours(records) {
   const byDate = {};
+  const newTypes = ["entry", "lunch_out", "lunch_in", "exit"];
+  // Primeiro os tipos novos (preferencia), entry = mais cedo, exit = mais tarde
   records.forEach((r) => {
     const d = r.work_date || r.timestamp.slice(0, 10);
-    if (!byDate[d]) byDate[d] = { in: null, out: null };
-    if (r.punch_type === "in" && !byDate[d].in) byDate[d].in = new Date(r.timestamp);
-    if (r.punch_type === "out") byDate[d].out = new Date(r.timestamp);
+    if (!byDate[d]) byDate[d] = { entry: null, lunch_out: null, lunch_in: null, exit: null };
+    const t = new Date(r.timestamp);
+    const pt = r.punch_type;
+    if (pt === "entry" && (!byDate[d].entry || t < byDate[d].entry)) byDate[d].entry = t;
+    else if (pt === "lunch_out" && (!byDate[d].lunch_out || t < byDate[d].lunch_out)) byDate[d].lunch_out = t;
+    else if (pt === "lunch_in" && (!byDate[d].lunch_in || t < byDate[d].lunch_in)) byDate[d].lunch_in = t;
+    else if (pt === "exit" && (!byDate[d].exit || t > byDate[d].exit)) byDate[d].exit = t;
+  });
+  // Legado in/out so preenche se faltar o tipo novo correspondente
+  records.forEach((r) => {
+    const d = r.work_date || r.timestamp.slice(0, 10);
+    const t = new Date(r.timestamp);
+    const pt = r.punch_type;
+    if (pt === "in" && !byDate[d].entry) byDate[d].entry = t;
+    else if (pt === "out" && !byDate[d].exit) byDate[d].exit = t;
   });
   const daily = Object.entries(byDate)
-    .filter(([, v]) => v.in)
+    .filter(([, v]) => v.entry)
     .map(([date, v]) => {
+      const now = new Date();
       let hours = 0;
-      if (v.out) hours = (v.out - v.in) / 3600000;
-      else hours = (new Date() - v.in) / 3600000;
-      return { date, hours };
+      if (v.lunch_out && v.lunch_in && v.exit) {
+        hours = (v.lunch_out - v.entry) / 3600000 + (v.exit - v.lunch_in) / 3600000;
+      } else if (v.lunch_out && v.lunch_in) {
+        const morning = (v.lunch_out - v.entry) / 3600000;
+        const afternoon = ((v.exit || now) - v.lunch_in) / 3600000;
+        hours = morning + Math.max(0, afternoon);
+      } else if (v.exit) {
+        hours = (v.exit - v.entry) / 3600000;
+      } else {
+        hours = (now - v.entry) / 3600000;
+      }
+      return { date, hours: Math.max(0, hours) };
     })
     .sort((a, b) => a.date.localeCompare(b.date));
   return daily;

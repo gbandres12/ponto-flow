@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { Clock, LogIn, LogOut, Hourglass, FileCheck, MapPin, TrendingUp } from "lucide-react";
 import StatCard from "@/components/StatCard";
+import { punchMeta, CHIP_COLOR } from "@/lib/punchTypes";
 import { Link } from "react-router-dom";
 
 export default function Home() {
@@ -26,8 +27,8 @@ export default function Home() {
     })();
   }, []);
 
-  const lastIn = stats.today.find((r) => r.punch_type === "in");
-  const lastOut = stats.today.find((r) => r.punch_type === "out");
+  const lastIn = stats.today.find((r) => r.punch_type === "entry" || r.punch_type === "in");
+  const lastOut = stats.today.find((r) => r.punch_type === "exit" || r.punch_type === "out");
 
   return (
     <div className="space-y-8">
@@ -74,11 +75,11 @@ export default function Home() {
             <div className="space-y-2">
               {stats.today.slice(0, 4).map((r) => (
                 <div key={r.id} className="flex items-center gap-3 py-2">
-                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${r.punch_type === "in" ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/10 text-rose-400"}`}>
-                    {r.punch_type === "in" ? <LogIn className="w-4 h-4" /> : <LogOut className="w-4 h-4" />}
+                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${CHIP_COLOR[punchMeta(r.punch_type).color]}`}>
+                    {(() => { const I = punchMeta(r.punch_type).icon; return <I className="w-4 h-4" />; })()}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium">{r.punch_type === "in" ? "Entrada" : "Saída"}</div>
+                    <div className="text-sm font-medium">{punchMeta(r.punch_type).label}</div>
                     <div className="flex items-center gap-1 text-[11px] text-[hsl(0_0%_63.9%)]">
                       <MapPin className="w-3 h-3" /> {r.latitude?.toFixed(3)}, {r.longitude?.toFixed(3)}
                     </div>

@@ -17,10 +17,12 @@
     "punch_type": {
       "type": "string",
       "enum": [
-        "in",
-        "out"
+        "entry",
+        "lunch_out",
+        "lunch_in",
+        "exit"
       ],
-      "default": "in"
+      "default": "entry"
     },
     "timestamp": {
       "type": "string",

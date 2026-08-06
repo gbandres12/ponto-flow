@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { LogIn, LogOut, MapPin, CheckCircle2, Search, Clock, Download, Loader2 } from "lucide-react";
+import { MapPin, CheckCircle2, Search, Clock, Download, Loader2 } from "lucide-react";
 import jsPDF from "jspdf";
+import { punchMeta, isEntry, isExit, CHIP_COLOR } from "@/lib/punchTypes";
 
 export default function TimeHistory() {
   const [records, setRecords] = useState([]);
@@ -21,7 +22,7 @@ export default function TimeHistory() {
   }, []);
 
   const filtered = records.filter((r) => {
-    if (filter !== "all" && r.punch_type !== filter) return false;
+    if (filter !== "all" && (filter === "in" ? !isEntry(r.punch_type) : !isExit(r.punch_type))) return false;
     if (search) {
       const d = new Date(r.timestamp).toLocaleString("pt-BR");
       return d.includes(search) || (r.employee_name || "").toLowerCase().includes(search.toLowerCase());
@@ -74,7 +75,7 @@ export default function TimeHistory() {
           if (y > pageH - 14) { doc.addPage(); y = margin; }
           doc.setFont("helvetica", "normal");
           doc.setFontSize(9);
-          const tipo = r.punch_type === "in" ? "Entrada" : "Saída";
+          const tipo = punchMeta(r.punch_type).label;
           const hora = new Date(r.timestamp).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
           const local = r.latitude ? `${r.latitude.toFixed(4)}, ${r.longitude.toFixed(4)}` : "—";
           const nome = r.employee_name || "—";
@@ -149,12 +150,12 @@ export default function TimeHistory() {
               <div className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] divide-y divide-[hsl(0_0%_10%)] overflow-hidden">
                 {recs.map((r) => (
                   <div key={r.id} className="flex items-center gap-4 p-4 hover:bg-[hsl(0_0%_10%)] transition-colors">
-                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${r.punch_type === "in" ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/10 text-rose-400"}`}>
-                      {r.punch_type === "in" ? <LogIn className="w-5 h-5" /> : <LogOut className="w-5 h-5" />}
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${CHIP_COLOR[punchMeta(r.punch_type).color]}`}>
+                      {(() => { const I = punchMeta(r.punch_type).icon; return <I className="w-5 h-5" />; })()}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-medium">{r.punch_type === "in" ? "Entrada" : "Saída"}</span>
+                        <span className="text-sm font-medium">{punchMeta(r.punch_type).label}</span>
                         {r.face_verified && (
                           <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400">
                             <CheckCircle2 className="w-3 h-3" /> facial

@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
-import { Clock, MapPin, Loader2, LogIn, LogOut, CheckCircle2, AlertTriangle, QrCode, RotateCcw, Store } from "lucide-react";
+import { Clock, MapPin, Loader2, CheckCircle2, AlertTriangle, QrCode, RotateCcw, Store } from "lucide-react";
 import PunchCamera from "@/components/PunchCamera";
 import QrScanner from "@/components/QrScanner";
+import { nextPunchType, punchMeta, BTN_COLOR } from "@/lib/punchTypes";
 
 export default function PunchClock() {
   const { user } = useAuth();
@@ -47,13 +48,18 @@ export default function PunchClock() {
     );
   }, []);
 
+  const [todayRecords, setTodayRecords] = useState([]);
+
   useEffect(() => {
-    base44.entities.PunchRecord.filter({}, "-timestamp", 1).then((recs) => {
-      if (recs[0]) setLastPunch(recs[0]);
+    const today = new Date().toISOString().slice(0, 10);
+    base44.entities.PunchRecord.filter({ work_date: today }, "timestamp").then((recs) => {
+      setTodayRecords(recs);
+      if (recs.length) setLastPunch(recs[recs.length - 1]);
     });
   }, [result]);
 
-  const punchType = lastPunch?.punch_type === "in" ? "out" : "in";
+  const punchType = nextPunchType(todayRecords);
+  const meta = punchMeta(punchType);
 
   function handleQrScan(raw) {
     try {
@@ -252,14 +258,10 @@ export default function PunchClock() {
       <button
         onClick={handlePunch}
         disabled={submitting || !coords || !photoBlob || !scannedStore}
-        className={`w-full flex items-center justify-center gap-2.5 py-4 rounded-2xl text-base font-semibold transition-all duration-200 ${
-          punchType === "in"
-            ? "bg-emerald-500 text-white hover:bg-emerald-400 disabled:bg-emerald-500/40"
-            : "bg-rose-500 text-white hover:bg-rose-400 disabled:bg-rose-500/40"
-        } disabled:cursor-not-allowed shadow-lg`}
+        className={`w-full flex items-center justify-center gap-2.5 py-4 rounded-2xl text-base font-semibold transition-all duration-200 text-white ${BTN_COLOR[meta.color]} disabled:cursor-not-allowed shadow-lg`}
       >
-        {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : punchType === "in" ? <LogIn className="w-5 h-5" /> : <LogOut className="w-5 h-5" />}
-        {submitting ? "Registrando..." : punchType === "in" ? "Registrar Entrada" : "Registrar Saída"}
+        {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : <meta.icon className="w-5 h-5" />}
+        {submitting ? "Registrando..." : `Registrar ${meta.label}`}
       </button>
     </div>
   );
