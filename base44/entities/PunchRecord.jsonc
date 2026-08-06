@@ -11,6 +11,9 @@
     "store_id": {
       "type": "string"
     },
+    "store_name": {
+      "type": "string"
+    },
     "punch_type": {
       "type": "string",
       "enum": [
@@ -65,10 +68,12 @@
     "read": {
       "$or": [
         {
-          "data.store_id": "{{user.data.store_id}}"
+          "created_by_id": "{{user.id}}"
         },
         {
-          "created_by_id": "{{user.id}}"
+          "data.store_id": {
+            "$in": "{{user.data.store_ids}}"
+          }
         },
         {
           "user_condition": {
