@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from "react";
 import { Outlet, NavLink, useLocation } from "react-router-dom";
-import { Clock, LayoutDashboard, History, Hourglass, FileCheck, CalendarDays, Users, Building2, Menu, X, ShieldCheck } from "lucide-react";
+import { Clock, LayoutDashboard, History, Hourglass, FileCheck, CalendarDays, Users, Building2, Menu, X, ShieldCheck, KeyRound } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 
 const navItems = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/painel-gerente", label: "Painel do Gerente", icon: ShieldCheck, managerOnly: true },
+  { to: "/acessos", label: "Acessos", icon: KeyRound, adminOnly: true },
   { to: "/ponto", label: "Registrar Ponto", icon: Clock },
   { to: "/historico", label: "Histórico", icon: History },
   { to: "/banco-horas", label: "Banco de Horas", icon: Hourglass },
@@ -20,7 +21,8 @@ export default function Layout() {
   const location = useLocation();
   const { user } = useAuth();
   const isManager = user?.role === "admin" || user?.data?.account_type === "manager";
-  const visibleNav = navItems.filter((i) => !i.managerOnly || isManager);
+  const isAdmin = user?.role === "admin";
+  const visibleNav = navItems.filter((i) => (!i.managerOnly || isManager) && (!i.adminOnly || isAdmin));
 
   // Fecha o menu mobile automaticamente ao trocar de rota
   useEffect(() => setOpen(false), [location.pathname]);

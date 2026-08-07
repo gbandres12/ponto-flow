@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { Users, Plus, X, Trash2, Pencil, Loader2, Building2, Search, FileText } from "lucide-react";
+import { Users, Plus, X, Trash2, Pencil, Loader2, Building2, Search, FileText, ArrowUpDown } from "lucide-react";
 import { exportFrequencySheet } from "@/lib/timesheetExport";
+import { computeRates } from "@/lib/salaryCalc";
 
 const emptyForm = {
   full_name: "",
@@ -295,14 +296,37 @@ export default function Employees() {
                   </select>
                 </Field>
                 <Field label="Salário base (R$)">
-                  <input type="number" step="0.01" value={form.base_salary} onChange={(e) => setForm({ ...form, base_salary: e.target.value })} placeholder="2500.00" className={inputCls} />
+                  <input type="number" step="0.01" value={form.base_salary} onChange={(e) => {
+                    const v = e.target.value;
+                    setForm((prev) => {
+                      const next = { ...prev, base_salary: v };
+                      // Auto-preenche hora normal/extra quando vazias (respeita edição manual)
+                      if (!prev.hourly_rate || !prev.overtime_rate) {
+                        const r = computeRates(v);
+                        if (!prev.hourly_rate) next.hourly_rate = r.hourly_rate;
+                        if (!prev.overtime_rate) next.overtime_rate = r.overtime_rate;
+                      }
+                      return next;
+                    });
+                  }} placeholder="2500.00" className={inputCls} />
                 </Field>
                 <Field label="Valor hora normal (R$)">
-                  <input type="number" step="0.01" value={form.hourly_rate} onChange={(e) => setForm({ ...form, hourly_rate: e.target.value })} placeholder="15.00" className={inputCls} />
+                  <input type="number" step="0.01" value={form.hourly_rate} onChange={(e) => setForm({ ...form, hourly_rate: e.target.value })} placeholder="Auto" className={inputCls} />
                 </Field>
                 <Field label="Valor hora extra (R$)">
-                  <input type="number" step="0.01" value={form.overtime_rate} onChange={(e) => setForm({ ...form, overtime_rate: e.target.value })} placeholder="22.50" className={inputCls} />
+                  <input type="number" step="0.01" value={form.overtime_rate} onChange={(e) => setForm({ ...form, overtime_rate: e.target.value })} placeholder="Auto" className={inputCls} />
                 </Field>
+                <div className="sm:col-span-2 flex items-center justify-between gap-2 rounded-xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_5%)] px-3 py-2">
+                  <span className="text-[11px] text-[hsl(0_0%_63.9%)]">Padrão CLT: salário ÷ 220h = hora normal · extra = hora × 1,5</span>
+                  <button
+                    type="button"
+                    onClick={() => setForm((prev) => ({ ...prev, ...computeRates(prev.base_salary) }))}
+                    disabled={!form.base_salary}
+                    className="flex items-center gap-1.5 text-xs font-medium text-indigo-400 hover:text-indigo-300 disabled:opacity-40 px-2.5 py-2 rounded-lg hover:bg-indigo-500/10 transition-colors min-h-[40px]"
+                  >
+                    <ArrowUpDown className="w-3.5 h-3.5" /> Recalcular
+                  </button>
+                </div>
               </div>
               <div className="flex gap-3 pt-2">
                 <button type="button" onClick={() => setShowForm(false)} className="flex-1 py-2.5 rounded-xl border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_10%)] transition-colors">
