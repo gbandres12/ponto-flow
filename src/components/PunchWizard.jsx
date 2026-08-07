@@ -71,6 +71,17 @@ export default function PunchWizard() {
       .finally(() => setLoadingStores(false));
   }, []);
 
+  const [myEmployee, setMyEmployee] = useState(null);
+  const [linkChecked, setLinkChecked] = useState(false);
+  const [storeError, setStoreError] = useState("");
+
+  useEffect(() => {
+    base44.entities.Employee.list("-created_date", 50)
+      .then((emps) => setMyEmployee(emps.find((e) => e.user_id === user?.id) || null))
+      .catch(() => setMyEmployee(null))
+      .finally(() => setLinkChecked(true));
+  }, [user]);
+
   function resetDownstream(from) {
     if (from === "store") {
       setSelectedEmployee(null);
@@ -85,6 +96,17 @@ export default function PunchWizard() {
   }
 
   async function selectStore(s) {
+    setStoreError("");
+    if (!linkChecked) return;
+    if (!myEmployee) {
+      setStoreError("Sua conta ainda não está vinculada a um funcionário. Contate o administrador.");
+      return;
+    }
+    if (myEmployee.store_id !== s.id) {
+      const linked = stores.find((st) => st.id === myEmployee.store_id);
+      setStoreError(`Você não está vinculado à loja "${s.name}". Sua loja é "${linked?.name || "não identificada"}".`);
+      return;
+    }
     setSelectedStore(s);
     resetDownstream("store");
     setLoadingEmps(true);
@@ -268,6 +290,11 @@ export default function PunchWizard() {
                     </div>
                   </button>
                 ))}
+              </div>
+            )}
+            {storeError && (
+              <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-sm text-rose-400">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /> {storeError}
               </div>
             )}
           </div>

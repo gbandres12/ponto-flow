@@ -1,31 +1,43 @@
-import React from 'react';
+import React, { useState } from "react";
+import { useAuth } from "@/lib/AuthContext";
+import { ShieldAlert, Loader2, LogOut, RefreshCw } from "lucide-react";
 
-const UserNotRegisteredError = () => {
+export default function UserNotRegisteredError() {
+  const { checkAppState, logout } = useAuth();
+  const [checking, setChecking] = useState(false);
+
+  function retry() {
+    setChecking(true);
+    checkAppState().finally(() => setChecking(false));
+  }
+
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen bg-gradient-to-b from-white to-slate-50">
-      <div className="max-w-md w-full p-8 bg-white rounded-lg shadow-lg border border-slate-100">
-        <div className="text-center">
-          <div className="inline-flex items-center justify-center w-16 h-16 mb-6 rounded-full bg-orange-100">
-            <svg className="w-8 h-8 text-orange-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-            </svg>
-          </div>
-          <h1 className="text-3xl font-bold text-slate-900 mb-4">Access Restricted</h1>
-          <p className="text-slate-600 mb-8">
-            You are not registered to use this application. Please contact the app administrator to request access.
-          </p>
-          <div className="p-4 bg-slate-50 rounded-md text-sm text-slate-600">
-            <p>If you believe this is an error, you can:</p>
-            <ul className="list-disc list-inside mt-2 space-y-1">
-              <li>Verify you are logged in with the correct account</li>
-              <li>Contact the app administrator for access</li>
-              <li>Try logging out and back in again</li>
-            </ul>
-          </div>
+    <div className="dark min-h-screen bg-[hsl(0_0%_3.9%)] text-[hsl(0_0%_98%)] flex items-center justify-center p-6">
+      <div className="max-w-md w-full rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_5%)] p-8 text-center">
+        <div className="inline-flex items-center justify-center w-16 h-16 mb-6 rounded-2xl bg-amber-500/10">
+          <ShieldAlert className="w-8 h-8 text-amber-400" />
+        </div>
+        <h1 className="text-2xl font-display font-semibold tracking-tight">Acesso ainda não liberado</h1>
+        <p className="text-sm text-[hsl(0_0%_63.9%)] mt-3">
+          Sua conta ainda não está autorizada no VibePunch. Peça ao administrador para enviar o convite e vincular seu perfil de funcionário a uma loja.
+        </p>
+        <div className="mt-6 flex flex-col gap-2">
+          <button
+            onClick={retry}
+            disabled={checking}
+            className="flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-indigo-500 text-white text-sm font-medium hover:bg-indigo-400 disabled:opacity-60 min-h-[44px]"
+          >
+            {checking ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+            {checking ? "Verificando..." : "Verificar acesso novamente"}
+          </button>
+          <button
+            onClick={() => logout()}
+            className="flex items-center justify-center gap-2 w-full py-3 rounded-xl border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_10%)] min-h-[44px]"
+          >
+            <LogOut className="w-4 h-4" /> Sair
+          </button>
         </div>
       </div>
     </div>
   );
-};
-
-export default UserNotRegisteredError;
+}

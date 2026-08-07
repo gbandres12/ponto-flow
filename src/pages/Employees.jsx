@@ -6,6 +6,7 @@ import SalaryFields from "@/components/SalaryFields";
 
 const emptyForm = {
   full_name: "",
+  user_id: "",
   cpf: "",
   employee_code: "",
   ctps: "",
@@ -34,6 +35,7 @@ const fmtMoney = (v) =>
 export default function Employees() {
   const [employees, setEmployees] = useState([]);
   const [stores, setStores] = useState([]);
+  const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -48,12 +50,14 @@ export default function Employees() {
   async function load() {
     setLoading(true);
     try {
-      const [emps, sts] = await Promise.all([
+      const [emps, sts, usrs] = await Promise.all([
         base44.entities.Employee.list("-created_date", 200),
         base44.entities.Store.list("name"),
+        base44.entities.User.list("-created_date", 200).catch(() => []),
       ]);
       setEmployees(emps);
       setStores(sts);
+      setUsers(usrs);
     } catch {}
     setLoading(false);
   }
@@ -81,6 +85,7 @@ export default function Employees() {
     setEditing(emp);
     setForm({
       full_name: emp.full_name || "",
+      user_id: emp.user_id || "",
       cpf: emp.cpf || "",
       employee_code: emp.employee_code || "",
       ctps: emp.ctps || "",
@@ -106,6 +111,7 @@ export default function Employees() {
     try {
       const payload = {
         ...form,
+        user_id: form.user_id || null,
         base_salary: form.base_salary ? Number(form.base_salary) : null,
         additional_percent: form.additional_percent ? Number(form.additional_percent) : null,
         hourly_rate: form.hourly_rate ? Number(form.hourly_rate) : null,
@@ -325,6 +331,16 @@ export default function Employees() {
                     <option value="terminated">Demitido</option>
                   </select>
                 </Field>
+                <div className="sm:col-span-2">
+                  <Field label="Conta de usuário (login)">
+                    <select value={form.user_id} onChange={(e) => setForm({ ...form, user_id: e.target.value })} className={inputCls}>
+                      <option value="">Sem vínculo</option>
+                      {users.map((u) => (
+                        <option key={u.id} value={u.id}>{u.full_name ? `${u.full_name} · ` : ""}{u.email}</option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
                 <SalaryFields form={form} setForm={setForm} inputCls={inputCls} />
               </div>
               <div className="flex gap-3 pt-2">
