@@ -3,7 +3,7 @@ import { base44 } from "@/api/base44Client";
 import { CalendarDays, Plus, X, Trash2, Loader2 } from "lucide-react";
 
 const days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
-const dayLabels = { monday: "Seg", tuesday: "Ter", wednesday: "Qua", thursday: "Qui", friday: "Sex", saturday: "Sáb", sunday: "Dom" };
+const dayLabels = { monday: "Segunda", tuesday: "Terça", wednesday: "Quarta", thursday: "Quinta", friday: "Sexta", saturday: "Sábado", sunday: "Domingo" };
 
 export default function Schedules() {
   const [schedules, setSchedules] = useState([]);
@@ -105,7 +105,7 @@ export default function Schedules() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {byDay.map(({ day, items }) => (
             <div key={day} className={`rounded-2xl border p-5 ${items.length ? "border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)]" : "border-dashed border-[hsl(0_0%_14.9%)] bg-transparent"}`}>
-              <div className="text-sm font-medium mb-3">{dayLabels[day]}-feira</div>
+              <div className="text-sm font-medium mb-3">{dayLabels[day]}</div>
               {items.length === 0 ? (
                 <div className="text-xs text-[hsl(0_0%_45%)]">Folga</div>
               ) : (

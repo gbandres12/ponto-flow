@@ -5,10 +5,19 @@ function fmtTime(ts) {
   return new Date(ts).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 }
 
+function pad(n) { return String(n).padStart(2, "0"); }
+
+function fmtDuration(min) {
+  if (min == null || min <= 0) return "";
+  const h = Math.floor(min / 60);
+  const m = Math.round(min % 60);
+  return `${pad(h)}:${pad(m)}`;
+}
+
 function periodText(year, month) {
   const days = new Date(year, month + 1, 0).getDate();
-  const mm = String(month + 1).padStart(2, "0");
-  return `De 01/${mm}/${year} a ${String(days).padStart(2, "0")}/${mm}/${year}`;
+  const mm = pad(month + 1);
+  return `De 01/${mm}/${year} a ${pad(days)}/${mm}/${year}`;
 }
 
 export function buildDailyMap(punches) {
@@ -27,6 +36,21 @@ export function buildDailyMap(punches) {
     else if (pt === "out" && !map[d].exit) map[d].exit = t;
   });
   return map;
+}
+
+// Horas extras em minutos (trabalhado - 8h), ou null se faltam marcações
+function overtimeMinutes(dp) {
+  const e1 = dp.entry, s1 = dp.lunch_out, e2 = dp.lunch_in, s2 = dp.exit;
+  if (e1 && s1 && e2 && s2) {
+    const worked = (s1 - e1) + (s2 - e2);
+    const extra = worked / 60000 - 8 * 60;
+    return extra > 0 ? extra : 0;
+  }
+  if (e1 && s2 && !s1 && !e2) {
+    const extra = (s2 - e1) / 60000 - 8 * 60;
+    return extra > 0 ? extra : 0;
+  }
+  return null;
 }
 
 export function exportFrequencySheet({ employee, store, year, month, punches }) {
@@ -60,14 +84,13 @@ export function exportFrequencySheet({ employee, store, year, month, punches }) 
   y += headerH + 3;
 
   const cols = [
-    { key: "dia", label: "Dia", w: 12 },
-    { key: "e1", label: "E1", w: 16 },
-    { key: "s1", label: "S1", w: 16 },
-    { key: "e2", label: "E2", w: 16 },
-    { key: "s2", label: "S2", w: 16 },
-    { key: "prE", label: "E", w: 16 },
-    { key: "prS", label: "S", w: 16 },
-    { key: "ass", label: "Assinatura / Justificativa", w: 0 },
+    { key: "dia", label: "Dia", w: 10 },
+    { key: "e1", label: "Entrada", w: 18 },
+    { key: "s1", label: "Saída", w: 18 },
+    { key: "e2", label: "Entrada", w: 18 },
+    { key: "s2", label: "Saída", w: 18 },
+    { key: "he", label: "Horas Extras", w: 24 },
+    { key: "ass", label: "Assinatura", w: 0 },
   ];
   let totalFixed = 0;
   cols.forEach((c) => { if (c.w) totalFixed += c.w; });
@@ -75,33 +98,28 @@ export function exportFrequencySheet({ employee, store, year, month, punches }) 
   const xs = [m];
   cols.forEach((c) => xs.push(xs[xs.length - 1] + c.w));
 
-  const headerTopH = 5, headerBotH = 5;
+  const headerH2 = 8;
   const tableTop = y;
-  const headerBottom = tableTop + headerTopH + headerBotH;
+  const headerBottom = tableTop + headerH2;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8);
   cols.forEach((c, i) => {
-    if (c.key === "prE" || c.key === "prS") return;
     if (c.key === "ass") {
-      doc.text(c.label, xs[i] + 1.5, tableTop + (headerTopH + headerBotH) / 2 + 1, { baseline: "middle" });
+      doc.text(c.label, xs[i] + 1.5, tableTop + headerH2 / 2 + 1, { baseline: "middle" });
     } else {
-      doc.text(c.label, xs[i] + c.w / 2, tableTop + (headerTopH + headerBotH) / 2 + 1, { align: "center", baseline: "middle" });
+      doc.text(c.label, xs[i] + c.w / 2, tableTop + headerH2 / 2 + 1, { align: "center", baseline: "middle" });
     }
   });
-  const prX = xs[5], prW = cols[5].w + cols[6].w;
-  doc.text("Prorrogação", prX + prW / 2, tableTop + headerTopH / 2 + 1, { align: "center", baseline: "middle" });
-  doc.line(prX, tableTop + headerTopH, prX + prW, tableTop + headerTopH);
-  doc.text("E", xs[5] + cols[5].w / 2, headerBottom - headerBotH / 2 + 1, { align: "center", baseline: "middle" });
-  doc.text("S", xs[6] + cols[6].w / 2, headerBottom - headerBotH / 2 + 1, { align: "center", baseline: "middle" });
 
-  const footerY = H - 14;
+  const footerY = H - 18;
   const rowH2 = Math.max(4, (footerY - 2 - headerBottom) / daysInMonth);
   const bottomY = headerBottom + daysInMonth * rowH2;
 
+  let totalExtraMin = 0;
   for (let day = 1; day <= daysInMonth; day++) {
     const date = new Date(year, month, day);
     const dow = date.getDay();
-    const dstr = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    const dstr = `${year}-${pad(month + 1)}-${pad(day)}`;
     const isSunday = dow === 0;
     const ry = headerBottom + (day - 1) * rowH2;
     if (isSunday) {
@@ -111,12 +129,15 @@ export function exportFrequencySheet({ employee, store, year, month, punches }) 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
     const dp = daily[dstr] || {};
+    const extra = overtimeMinutes(dp);
+    if (extra) totalExtraMin += extra;
     const vals = {
       dia: String(day),
       e1: dp.entry ? fmtTime(dp.entry) : "",
       s1: dp.lunch_out ? fmtTime(dp.lunch_out) : "",
       e2: dp.lunch_in ? fmtTime(dp.lunch_in) : "",
       s2: dp.exit ? fmtTime(dp.exit) : "",
+      he: fmtDuration(extra),
     };
     cols.forEach((c, i) => {
       if (c.key === "ass") {
@@ -127,20 +148,28 @@ export function exportFrequencySheet({ employee, store, year, month, punches }) 
     });
   }
 
+  // grid lines
   xs.forEach((x) => doc.line(x, tableTop, x, bottomY));
   for (let i = 0; i <= daysInMonth; i++) {
     doc.line(m, headerBottom + i * rowH2, m + cw, headerBottom + i * rowH2);
   }
   doc.rect(m, tableTop, cw, bottomY - tableTop);
 
+  // total de horas extras
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9);
+  doc.text(`Total de horas extras no período: ${fmtDuration(totalExtraMin) || "00:00"}`, m, bottomY + 5);
+
+  // assinatura do colaborador
   const fy = H - 8;
+  doc.setDrawColor(0);
   doc.line(m + cw * 0.32, fy, m + cw * 0.68, fy);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
-  doc.text("Assinatura do Empregado", W / 2, fy + 4, { align: "center" });
+  doc.text("Assinatura do Colaborador", W / 2, fy + 4, { align: "center" });
 
   const name = (employee?.full_name || "funcionario").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  doc.save(`controle-frequencia-${name}-${year}-${String(month + 1).padStart(2, "0")}.pdf`);
+  doc.save(`controle-frequencia-${name}-${year}-${pad(month + 1)}.pdf`);
 }
 
 function drawCell(doc, x, y, w, h, label, value) {

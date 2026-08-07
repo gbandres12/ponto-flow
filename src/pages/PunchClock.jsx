@@ -141,7 +141,7 @@ export default function PunchClock() {
         </div>
         {lastPunch && (
           <div className="inline-flex items-center gap-2 mt-4 px-3 py-1.5 rounded-full bg-[hsl(0_0%_14.9%)] text-xs">
-            Último registro: {lastPunch.punch_type === "in" ? "Entrada" : "Saída"} às{" "}
+            Último registro: {punchMeta(lastPunch.punch_type).label} às{" "}
             {new Date(lastPunch.timestamp).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
           </div>
         )}
@@ -254,7 +254,7 @@ export default function PunchClock() {
       )}
       {result?.success && (
         <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-sm text-emerald-400">
-          <CheckCircle2 className="w-4 h-4" /> {result.punchType === "in" ? "Entrada" : "Saída"} registrada com sucesso!
+          <CheckCircle2 className="w-4 h-4" /> {punchMeta(result.punchType).label} registrada com sucesso!
         </div>
       )}
 

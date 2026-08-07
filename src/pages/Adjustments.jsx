@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
+import { useAuth } from "@/lib/AuthContext";
 import { FileCheck, Clock, Check, X, Loader2, Plus } from "lucide-react";
 
 export default function Adjustments() {
+  const { user } = useAuth();
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -24,9 +26,11 @@ export default function Adjustments() {
     if (!form.reason || !form.requested_timestamp) return;
     setSubmitting(true);
     try {
+      const storeIds = user?.data?.store_ids || [];
       await base44.entities.AdjustmentRequest.create({
-        employee_id: "demo-user",
-        employee_name: "Funcionário Demo",
+        employee_id: user?.id || "demo-user",
+        employee_name: user?.full_name || user?.email || "Funcionário",
+        store_id: storeIds[0] || "",
         reason: form.reason,
         requested_timestamp: new Date(form.requested_timestamp).toISOString(),
         status: "pending",
