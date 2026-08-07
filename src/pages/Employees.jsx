@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { Users, Plus, X, Trash2, Pencil, Loader2, Building2, Search, FileText, ArrowUpDown } from "lucide-react";
+import { Users, Plus, X, Trash2, Pencil, Loader2, Building2, Search, FileText } from "lucide-react";
 import { exportFrequencySheet } from "@/lib/timesheetExport";
-import { computeRates } from "@/lib/salaryCalc";
+import SalaryFields from "@/components/SalaryFields";
 
 const emptyForm = {
   full_name: "",
@@ -14,8 +14,11 @@ const emptyForm = {
   store_id: "",
   hire_date: "",
   base_salary: "",
+  additional_percent: "",
   hourly_rate: "",
   overtime_rate: "",
+  transport_allowance: "",
+  meal_allowance: "",
   status: "active",
 };
 
@@ -86,8 +89,11 @@ export default function Employees() {
       store_id: emp.store_id || "",
       hire_date: emp.hire_date || "",
       base_salary: emp.base_salary ?? "",
+      additional_percent: emp.additional_percent ?? "",
       hourly_rate: emp.hourly_rate ?? "",
       overtime_rate: emp.overtime_rate ?? "",
+      transport_allowance: emp.transport_allowance ?? "",
+      meal_allowance: emp.meal_allowance ?? "",
       status: emp.status || "active",
     });
     setShowForm(true);
@@ -101,8 +107,11 @@ export default function Employees() {
       const payload = {
         ...form,
         base_salary: form.base_salary ? Number(form.base_salary) : null,
+        additional_percent: form.additional_percent ? Number(form.additional_percent) : null,
         hourly_rate: form.hourly_rate ? Number(form.hourly_rate) : null,
         overtime_rate: form.overtime_rate ? Number(form.overtime_rate) : null,
+        transport_allowance: form.transport_allowance ? Number(form.transport_allowance) : null,
+        meal_allowance: form.meal_allowance ? Number(form.meal_allowance) : null,
         store_name: storeName(form.store_id),
       };
       if (editing) {
@@ -230,7 +239,10 @@ export default function Employees() {
                 <div className="grid grid-cols-3 gap-3 mt-4 pt-4 border-t border-[hsl(0_0%_10%)]">
                   <div>
                     <div className="text-[10px] uppercase tracking-wider text-[hsl(0_0%_45%)]">Salário base</div>
-                    <div className="text-sm font-medium tabular-nums mt-0.5">{fmtMoney(emp.base_salary)}</div>
+                    <div className="text-sm font-medium tabular-nums mt-0.5">
+                      {fmtMoney(emp.base_salary)}
+                      {emp.additional_percent ? <span className="text-[10px] text-indigo-400 ml-1">+{emp.additional_percent}%</span> : null}
+                    </div>
                   </div>
                   <div>
                     <div className="text-[10px] uppercase tracking-wider text-[hsl(0_0%_45%)]">Hora normal</div>
@@ -241,6 +253,24 @@ export default function Employees() {
                     <div className="text-sm font-medium tabular-nums mt-0.5 text-amber-400">{fmtMoney(emp.overtime_rate)}</div>
                   </div>
                 </div>
+                {(emp.transport_allowance || emp.meal_allowance) ? (
+                  <div className="grid grid-cols-3 gap-3 mt-3 pt-3 border-t border-[hsl(0_0%_10%)]">
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wider text-[hsl(0_0%_45%)]">Salário efetivo</div>
+                      <div className="text-sm font-medium tabular-nums mt-0.5 text-emerald-400">
+                        {fmtMoney(Number(emp.base_salary || 0) * (1 + (Number(emp.additional_percent) || 0) / 100))}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wider text-[hsl(0_0%_45%)]">Vale-transporte</div>
+                      <div className="text-sm font-medium tabular-nums mt-0.5">{fmtMoney(emp.transport_allowance)}</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wider text-[hsl(0_0%_45%)]">Vale-alimentação</div>
+                      <div className="text-sm font-medium tabular-nums mt-0.5">{fmtMoney(emp.meal_allowance)}</div>
+                    </div>
+                  </div>
+                ) : null}
               </div>
             );
           })}
@@ -295,38 +325,7 @@ export default function Employees() {
                     <option value="terminated">Demitido</option>
                   </select>
                 </Field>
-                <Field label="Salário base (R$)">
-                  <input type="number" step="0.01" value={form.base_salary} onChange={(e) => {
-                    const v = e.target.value;
-                    setForm((prev) => {
-                      const next = { ...prev, base_salary: v };
-                      // Auto-preenche hora normal/extra quando vazias (respeita edição manual)
-                      if (!prev.hourly_rate || !prev.overtime_rate) {
-                        const r = computeRates(v);
-                        if (!prev.hourly_rate) next.hourly_rate = r.hourly_rate;
-                        if (!prev.overtime_rate) next.overtime_rate = r.overtime_rate;
-                      }
-                      return next;
-                    });
-                  }} placeholder="2500.00" className={inputCls} />
-                </Field>
-                <Field label="Valor hora normal (R$)">
-                  <input type="number" step="0.01" value={form.hourly_rate} onChange={(e) => setForm({ ...form, hourly_rate: e.target.value })} placeholder="Auto" className={inputCls} />
-                </Field>
-                <Field label="Valor hora extra (R$)">
-                  <input type="number" step="0.01" value={form.overtime_rate} onChange={(e) => setForm({ ...form, overtime_rate: e.target.value })} placeholder="Auto" className={inputCls} />
-                </Field>
-                <div className="sm:col-span-2 flex items-center justify-between gap-2 rounded-xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_5%)] px-3 py-2">
-                  <span className="text-[11px] text-[hsl(0_0%_63.9%)]">Padrão CLT: salário ÷ 220h = hora normal · extra = hora × 1,5</span>
-                  <button
-                    type="button"
-                    onClick={() => setForm((prev) => ({ ...prev, ...computeRates(prev.base_salary) }))}
-                    disabled={!form.base_salary}
-                    className="flex items-center gap-1.5 text-xs font-medium text-indigo-400 hover:text-indigo-300 disabled:opacity-40 px-2.5 py-2 rounded-lg hover:bg-indigo-500/10 transition-colors min-h-[40px]"
-                  >
-                    <ArrowUpDown className="w-3.5 h-3.5" /> Recalcular
-                  </button>
-                </div>
+                <SalaryFields form={form} setForm={setForm} inputCls={inputCls} />
               </div>
               <div className="flex gap-3 pt-2">
                 <button type="button" onClick={() => setShowForm(false)} className="flex-1 py-2.5 rounded-xl border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_10%)] transition-colors">

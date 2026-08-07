@@ -36,10 +36,19 @@
     "base_salary": {
       "type": "number"
     },
+    "additional_percent": {
+      "type": "number"
+    },
     "hourly_rate": {
       "type": "number"
     },
     "overtime_rate": {
+      "type": "number"
+    },
+    "transport_allowance": {
+      "type": "number"
+    },
+    "meal_allowance": {
       "type": "number"
     },
     "status": {

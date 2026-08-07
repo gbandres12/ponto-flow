@@ -1,9 +1,9 @@
 import React, { useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { Users, Plus, X, Loader2, ArrowUpDown } from "lucide-react";
-import { computeRates } from "@/lib/salaryCalc";
+import { Users, Plus, X, Loader2 } from "lucide-react";
+import SalaryFields from "@/components/SalaryFields";
 
-const empty = { full_name: "", cpf: "", employee_code: "", ctps: "", role: "", department: "", hire_date: "", base_salary: "", hourly_rate: "", overtime_rate: "", status: "active" };
+const empty = { full_name: "", cpf: "", employee_code: "", ctps: "", role: "", department: "", hire_date: "", base_salary: "", additional_percent: "", hourly_rate: "", overtime_rate: "", transport_allowance: "", meal_allowance: "", status: "active" };
 
 const statusMap = {
   active: { label: "Ativo", cls: "bg-emerald-500/10 text-emerald-400" },
@@ -39,8 +39,11 @@ export default function StoreEmployees({ store, employees, onAdded }) {
         store_id: store.id,
         store_name: store.name,
         base_salary: form.base_salary ? Number(form.base_salary) : null,
+        additional_percent: form.additional_percent ? Number(form.additional_percent) : null,
         hourly_rate: form.hourly_rate ? Number(form.hourly_rate) : null,
         overtime_rate: form.overtime_rate ? Number(form.overtime_rate) : null,
+        transport_allowance: form.transport_allowance ? Number(form.transport_allowance) : null,
+        meal_allowance: form.meal_allowance ? Number(form.meal_allowance) : null,
       });
       setForm(empty);
       setShow(false);
@@ -124,37 +127,7 @@ export default function StoreEmployees({ store, employees, onAdded }) {
                     <option value="terminated">Demitido</option>
                   </select>
                 </Field>
-                <Field label="Salário base (R$)">
-                  <input type="number" step="0.01" value={form.base_salary} onChange={(e) => {
-                    const v = e.target.value;
-                    setForm((prev) => {
-                      const next = { ...prev, base_salary: v };
-                      if (!prev.hourly_rate || !prev.overtime_rate) {
-                        const r = computeRates(v);
-                        if (!prev.hourly_rate) next.hourly_rate = r.hourly_rate;
-                        if (!prev.overtime_rate) next.overtime_rate = r.overtime_rate;
-                      }
-                      return next;
-                    });
-                  }} placeholder="2500.00" className={inputCls} />
-                </Field>
-                <Field label="Valor hora normal (R$)">
-                  <input type="number" step="0.01" value={form.hourly_rate} onChange={(e) => setForm({ ...form, hourly_rate: e.target.value })} placeholder="Auto" className={inputCls} />
-                </Field>
-                <Field label="Valor hora extra (R$)">
-                  <input type="number" step="0.01" value={form.overtime_rate} onChange={(e) => setForm({ ...form, overtime_rate: e.target.value })} placeholder="Auto" className={inputCls} />
-                </Field>
-                <div className="sm:col-span-2 flex items-center justify-between gap-2 rounded-xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_5%)] px-3 py-2">
-                  <span className="text-[11px] text-[hsl(0_0%_63.9%)]">Padrão CLT: salário ÷ 220h = hora normal · extra = hora × 1,5</span>
-                  <button
-                    type="button"
-                    onClick={() => setForm((prev) => ({ ...prev, ...computeRates(prev.base_salary) }))}
-                    disabled={!form.base_salary}
-                    className="flex items-center gap-1.5 text-xs font-medium text-indigo-400 hover:text-indigo-300 disabled:opacity-40 px-2.5 py-2 rounded-lg hover:bg-indigo-500/10 transition-colors min-h-[40px]"
-                  >
-                    <ArrowUpDown className="w-3.5 h-3.5" /> Recalcular
-                  </button>
-                </div>
+                <SalaryFields form={form} setForm={setForm} inputCls={inputCls} />
               </div>
               <div className="flex gap-3 pt-2">
                 <button type="button" onClick={() => setShow(false)} className="flex-1 py-2.5 rounded-xl border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_10%)] transition-colors">
