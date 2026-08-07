@@ -91,9 +91,9 @@ export default function PunchCamera({ onCapture, capturedUrl }) {
           <button
             onClick={handleCapture}
             disabled={capturing}
-            className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2 px-5 py-2.5 rounded-full bg-white text-black text-sm font-medium hover:bg-white/90 disabled:opacity-60 transition-colors shadow-lg"
+            className="absolute bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-2 px-6 py-3.5 rounded-full bg-white text-black text-base font-medium hover:bg-white/90 disabled:opacity-60 active:scale-95 transition-all shadow-lg min-h-[48px]"
           >
-            {capturing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
+            {capturing ? <Loader2 className="w-5 h-5 animate-spin" /> : <Camera className="w-5 h-5" />}
             {capturing ? "Capturando..." : "Verificar rosto"}
           </button>
         </>

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Outlet, NavLink, useLocation } from "react-router-dom";
 import { Clock, LayoutDashboard, History, Hourglass, FileCheck, CalendarDays, Users, Building2, Menu, X } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
@@ -21,6 +21,9 @@ export default function Layout() {
   const isManager = user?.role === "admin" || user?.data?.account_type === "manager";
   const visibleNav = navItems.filter((i) => !i.managerOnly || isManager);
 
+  // Fecha o menu mobile automaticamente ao trocar de rota
+  useEffect(() => setOpen(false), [location.pathname]);
+
   return (
     <div className="dark flex flex-col lg:flex-row min-h-screen bg-[hsl(0_0%_3.9%)] text-[hsl(0_0%_98%)] font-body">
       {/* Mobile top bar */}
@@ -31,7 +34,11 @@ export default function Layout() {
           </div>
           <span className="font-display font-semibold tracking-tight">VibePunch</span>
         </div>
-        <button onClick={() => setOpen(!open)} className="p-2 rounded-lg hover:bg-[hsl(0_0%_14.9%)]">
+        <button
+          onClick={() => setOpen(!open)}
+          aria-label={open ? "Fechar menu" : "Abrir menu"}
+          className="p-2.5 -mr-2 rounded-lg hover:bg-[hsl(0_0%_14.9%)] active:scale-95 transition-transform min-w-[44px] min-h-[44px] flex items-center justify-center"
+        >
           {open ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
         </button>
       </div>
@@ -62,7 +69,7 @@ export default function Layout() {
                 end={item.end}
                 onClick={() => setOpen(false)}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-all duration-150 ${
+                  `flex items-center gap-3 px-3 py-3 rounded-lg text-sm transition-all duration-150 min-h-[44px] ${
                     isActive
                       ? "bg-[hsl(0_0%_14.9%)] text-white"
                       : "text-[hsl(0_0%_63.9%)] hover:text-white hover:bg-[hsl(0_0%_10%)]"
