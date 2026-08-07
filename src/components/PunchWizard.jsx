@@ -280,7 +280,7 @@ export default function PunchWizard() {
               <div className="flex items-center gap-2 text-white font-medium">
                 <UserCircle className="w-4 h-4 text-indigo-400" /> Selecione o seu nome
               </div>
-              <button onClick={() => { resetDownstream("store"); setSelectedStore(null); setStep("store"); }} className="flex items-center gap-1 text-xs text-[hsl(0_0%_63.9%)] hover:text-white px-2 py-1.5 -mr-2 rounded-lg hover:bg-[hsl(0_0%_10%)] min-h-[36px]">
+              <button onClick={() => { resetDownstream("store"); setSelectedStore(null); setStep("store"); }} className="flex items-center gap-1 text-xs text-[hsl(0_0%_63.9%)] hover:text-white px-2 py-2 -mr-2 rounded-lg hover:bg-[hsl(0_0%_10%)] min-h-[44px]">
                 <ArrowLeft className="w-3.5 h-3.5" /> Trocar loja
               </button>
             </div>
@@ -320,7 +320,7 @@ export default function PunchWizard() {
               <div className="flex items-center gap-2 text-white font-medium">
                 <Camera className="w-4 h-4 text-indigo-400" /> Verificação facial
               </div>
-              <button onClick={() => setStep("employee")} className="flex items-center gap-1 text-xs text-[hsl(0_0%_63.9%)] hover:text-white px-2 py-1.5 -mr-2 rounded-lg hover:bg-[hsl(0_0%_10%)] min-h-[36px]">
+              <button onClick={() => setStep("employee")} className="flex items-center gap-1 text-xs text-[hsl(0_0%_63.9%)] hover:text-white px-2 py-2 -mr-2 rounded-lg hover:bg-[hsl(0_0%_10%)] min-h-[44px]">
                 <ArrowLeft className="w-3.5 h-3.5" /> Voltar
               </button>
             </div>
@@ -329,7 +329,7 @@ export default function PunchWizard() {
             )}
             <PunchCamera onCapture={onCapture} capturedUrl={photoUrl} />
             {photoBlob && (
-              <button onClick={() => setStep("qr")} className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-indigo-500 text-white text-sm font-medium hover:bg-indigo-400 transition-colors">
+              <button onClick={() => setStep("qr")} className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl bg-indigo-500 text-white text-sm font-medium hover:bg-indigo-400 transition-colors min-h-[52px]">
                 Continuar para o QR Code
               </button>
             )}
@@ -343,7 +343,7 @@ export default function PunchWizard() {
               <div className="flex items-center gap-2 text-white font-medium">
                 <QrCode className="w-4 h-4 text-indigo-400" /> Leitura do QR Code da loja
               </div>
-              <button onClick={() => { setScanned(false); setScanError(""); setStep("face"); }} className="flex items-center gap-1 text-xs text-[hsl(0_0%_63.9%)] hover:text-white px-2 py-1.5 -mr-2 rounded-lg hover:bg-[hsl(0_0%_10%)] min-h-[36px]">
+              <button onClick={() => { setScanned(false); setScanError(""); setStep("face"); }} className="flex items-center gap-1 text-xs text-[hsl(0_0%_63.9%)] hover:text-white px-2 py-2 -mr-2 rounded-lg hover:bg-[hsl(0_0%_10%)] min-h-[44px]">
                 <ArrowLeft className="w-3.5 h-3.5" /> Voltar
               </button>
             </div>
@@ -354,7 +354,7 @@ export default function PunchWizard() {
                   <div className="text-sm font-medium text-emerald-300">Presença confirmada</div>
                   <div className="text-xs text-emerald-400/80">{selectedStore?.name}</div>
                 </div>
-                <button onClick={() => { setScanned(false); setScanError(""); }} className="ml-auto flex items-center gap-1.5 text-xs text-[hsl(0_0%_63.9%)] hover:text-white px-2.5 py-1.5 rounded-lg hover:bg-[hsl(0_0%_10%)] min-h-[36px]">
+                <button onClick={() => { setScanned(false); setScanError(""); }} className="ml-auto flex items-center gap-1.5 text-xs text-[hsl(0_0%_63.9%)] hover:text-white px-2.5 py-2 rounded-lg hover:bg-[hsl(0_0%_10%)] min-h-[44px]">
                   <RotateCcw className="w-3.5 h-3.5" /> Escanear novamente
                 </button>
               </div>
@@ -377,7 +377,7 @@ export default function PunchWizard() {
       {result?.success && (
         <div className="flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-sm text-emerald-400">
           <span className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> {meta.label} registrada com sucesso!</span>
-          <button onClick={fullRestart} className="text-xs text-emerald-300 hover:text-white">Novo registro</button>
+          <button onClick={fullRestart} className="text-xs text-emerald-300 hover:text-white px-2 py-2 rounded-lg hover:bg-[hsl(0_0%_10%)] min-h-[44px]">Novo registro</button>
         </div>
       )}
 

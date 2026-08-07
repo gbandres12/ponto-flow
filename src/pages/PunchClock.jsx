@@ -165,7 +165,7 @@ export default function PunchClock() {
             </div>
             <button
               onClick={() => setScannedStore(null)}
-              className="flex items-center gap-1.5 text-xs text-[hsl(0_0%_63.9%)] hover:text-white px-2.5 py-1.5 rounded-lg hover:bg-[hsl(0_0%_10%)] min-h-[36px]"
+              className="flex items-center gap-1.5 text-xs text-[hsl(0_0%_63.9%)] hover:text-white px-2.5 py-2 rounded-lg hover:bg-[hsl(0_0%_10%)] min-h-[44px]"
             >
               <RotateCcw className="w-3.5 h-3.5" /> Escanear novamente
             </button>
