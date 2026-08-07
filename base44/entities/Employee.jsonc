@@ -98,6 +98,11 @@
     "update": {
       "$or": [
         {
+          "data.store_id": {
+            "$in": "{{user.data.store_ids}}"
+          }
+        },
+        {
           "created_by_id": "{{user.id}}"
         },
         {
