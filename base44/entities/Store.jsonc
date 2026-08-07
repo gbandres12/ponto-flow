@@ -5,6 +5,9 @@
     "name": {
       "type": "string"
     },
+    "code": {
+      "type": "string"
+    },
     "address": {
       "type": "string"
     },

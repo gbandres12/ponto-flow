@@ -317,7 +317,7 @@ export default function Employees() {
                   <select required value={form.store_id} onChange={(e) => setForm({ ...form, store_id: e.target.value })} className={inputCls}>
                     <option value="">Selecione...</option>
                     {stores.map((s) => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
+                      <option key={s.id} value={s.id}>{s.code ? `${s.code} — ` : ""}{s.name}</option>
                     ))}
                   </select>
                 </Field>

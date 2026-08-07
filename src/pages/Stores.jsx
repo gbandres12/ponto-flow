@@ -5,7 +5,7 @@ import { Building2, Plus, X, Trash2, Loader2, FileText, MapPin } from "lucide-re
 import StoreQR from "@/components/StoreQR";
 import StoreEmployees from "@/components/StoreEmployees";
 
-const empty = { name: "", address: "", cnpj: "", activity: "", manager_name: "" };
+const empty = { name: "", code: "", address: "", cnpj: "", activity: "", manager_name: "" };
 
 export default function Stores() {
   const { user } = useAuth();
@@ -105,7 +105,10 @@ export default function Stores() {
                       <Building2 className="w-5 h-5 text-indigo-400" />
                     </div>
                     <div className="min-w-0">
-                      <div className="font-medium truncate">{s.name}</div>
+                      <div className="font-medium truncate flex items-center gap-2">
+                        {s.name}
+                        {s.code && <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300">{s.code}</span>}
+                      </div>
                       <div className="text-xs text-[hsl(0_0%_63.9%)] truncate flex items-center gap-1">
                         <MapPin className="w-3 h-3 shrink-0" /> {s.address || "—"}
                       </div>
@@ -146,6 +149,9 @@ export default function Stores() {
             <form onSubmit={create} className="space-y-4">
               <Field label="Nome da loja *">
                 <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputCls} placeholder="Ex: Loja Centro" />
+              </Field>
+              <Field label="Código / ID da loja">
+                <input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} className={inputCls} placeholder="Ex: 001" />
               </Field>
               <Field label="Endereço">
                 <input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className={inputCls} placeholder="Rua, número, cidade" />

@@ -8,7 +8,7 @@ export default function Onboarding() {
   const { user, isLoadingAuth } = useAuth();
   const [accountType, setAccountType] = useState(null);
   const [stores, setStores] = useState(null);
-  const [form, setForm] = useState({ name: "", address: "", cnpj: "", manager_name: "" });
+  const [form, setForm] = useState({ name: "", code: "", address: "", cnpj: "", manager_name: "" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -116,6 +116,9 @@ export default function Onboarding() {
         <form onSubmit={createStore} className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-6 space-y-4">
           <Field label="Nome da loja *">
             <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputCls} placeholder="Ex: Padaria São João" />
+          </Field>
+          <Field label="Código / ID da loja">
+            <input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} className={inputCls} placeholder="Ex: 001" />
           </Field>
           <Field label="Endereço">
             <input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className={inputCls} placeholder="Rua, número, cidade" />
