@@ -53,6 +53,18 @@ export function overtimeMinutes(dp) {
   return null;
 }
 
+// Total de minutos trabalhados no dia (ou 0 se faltam marcações)
+export function workedMinutes(dp) {
+  const e1 = dp.entry, s1 = dp.lunch_out, e2 = dp.lunch_in, s2 = dp.exit;
+  if (e1 && s1 && e2 && s2) return ((s1 - e1) + (s2 - e2)) / 60000;
+  if (e1 && s2 && !s1 && !e2) return (s2 - e1) / 60000;
+  return 0;
+}
+
+function fmtMoney(v) {
+  return (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
 export function exportFrequencySheet({ employee, store, year, month, punches }) {
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
   const W = 297, H = 210, m = 8;
@@ -115,7 +127,7 @@ export function exportFrequencySheet({ employee, store, year, month, punches }) 
   const rowH2 = Math.max(4, (footerY - 2 - headerBottom) / daysInMonth);
   const bottomY = headerBottom + daysInMonth * rowH2;
 
-  let totalExtraMin = 0;
+  let totalExtraMin = 0, totalWorkedMin = 0;
   for (let day = 1; day <= daysInMonth; day++) {
     const date = new Date(year, month, day);
     const dow = date.getDay();
@@ -131,6 +143,7 @@ export function exportFrequencySheet({ employee, store, year, month, punches }) 
     const dp = daily[dstr] || {};
     const extra = overtimeMinutes(dp);
     if (extra) totalExtraMin += extra;
+    totalWorkedMin += workedMinutes(dp) || 0;
     const vals = {
       dia: String(day),
       e1: dp.entry ? fmtTime(dp.entry) : "",
@@ -167,6 +180,66 @@ export function exportFrequencySheet({ employee, store, year, month, punches }) 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   doc.text("Assinatura do Colaborador", W / 2, fy + 4, { align: "center" });
+
+  // ---- Página 2: Resumo de remuneração (fechamento da folha) ----
+  doc.addPage();
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(14);
+  doc.text("RESUMO DE REMUNERAÇÃO", W / 2, m + 5, { align: "center" });
+  let ry2 = m + 14;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(10);
+  doc.text(`${employee?.full_name || "—"}  ·  ${employee?.role || "—"}  ·  ${store?.name || "—"}`, m, ry2);
+  doc.text(`Período: ${periodText(year, month)}`, m, ry2 + 5);
+  ry2 += 14;
+
+  const base = Number(employee?.base_salary) || 0;
+  const pct = Number(employee?.additional_percent) || 0;
+  const effSalary = base * (1 + pct / 100);
+  const hourly = Number(employee?.hourly_rate) || 0;
+  const overtime = Number(employee?.overtime_rate) || 0;
+  const normalMin = Math.max(0, totalWorkedMin - totalExtraMin);
+  const normalHours = normalMin / 60;
+  const extraHours = totalExtraMin / 60;
+  const normalValue = normalHours * hourly;
+  const extraValue = extraHours * overtime;
+  const transport = Number(employee?.transport_allowance) || 0;
+  const meal = Number(employee?.meal_allowance) || 0;
+  const totalGross = effSalary + extraValue + transport + meal;
+
+  const sumRows = [
+    ["Salário base", fmtMoney(base)],
+    [`Adicional (${pct}%)`, fmtMoney(effSalary - base)],
+    ["Salário efetivo", fmtMoney(effSalary)],
+    ["Horas normais trabalhadas", `${fmtDuration(normalMin) || "00:00"} (${normalHours.toFixed(2)}h)`],
+    ["Valor de horas normais", fmtMoney(normalValue)],
+    ["Horas extras trabalhadas", `${fmtDuration(totalExtraMin) || "00:00"} (${extraHours.toFixed(2)}h)`],
+    ["Valor de horas extras", fmtMoney(extraValue)],
+    ["Vale-transporte", fmtMoney(transport)],
+    ["Vale-alimentação", fmtMoney(meal)],
+  ];
+  doc.setDrawColor(180);
+  sumRows.forEach((r, i) => {
+    const yy = ry2 + i * 7;
+    doc.line(m, yy, m + cw, yy);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.text(r[0], m + 2, yy + 2);
+    doc.setFont("helvetica", "bold");
+    doc.text(r[1], m + cw - 2, yy + 2, { align: "right" });
+  });
+  const totalY = ry2 + sumRows.length * 7;
+  doc.line(m, totalY, m + cw, totalY);
+  doc.setFillColor(235, 235, 235);
+  doc.rect(m, totalY, cw, 10, "F");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(12);
+  doc.text("TOTAL GERAL", m + 2, totalY + 3.5, { baseline: "middle" });
+  doc.text(fmtMoney(totalGross), m + cw - 2, totalY + 3.5, { align: "right", baseline: "middle" });
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.text("Cálculo automático: hora normal = salário efetivo ÷ 220h · hora extra = hora normal × 1,5", m, H - 6);
 
   const name = (employee?.full_name || "funcionario").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   doc.save(`controle-frequencia-${name}-${year}-${pad(month + 1)}.pdf`);
