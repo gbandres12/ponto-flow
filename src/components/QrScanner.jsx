@@ -1,8 +1,10 @@
 import React, { useRef, useEffect, useState } from "react";
+import jsQR from "jsqr";
 import { Loader2, ScanLine, CameraOff } from "lucide-react";
 
 export default function QrScanner({ onScan }) {
   const videoRef = useRef(null);
+  const canvasRef = useRef(null);
   const streamRef = useRef(null);
   const rafRef = useRef(null);
   const [status, setStatus] = useState("starting");
@@ -10,10 +12,6 @@ export default function QrScanner({ onScan }) {
 
   useEffect(() => {
     let live = true;
-    if (!("BarcodeDetector" in window)) {
-      setStatus("unsupported");
-      return;
-    }
 
     async function start() {
       try {
@@ -31,16 +29,31 @@ export default function QrScanner({ onScan }) {
           await videoRef.current.play();
         }
         setStatus("scanning");
-        const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
-        const tick = async () => {
+        const canvas = canvasRef.current || document.createElement("canvas");
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+        const tick = () => {
           if (!live) return;
-          try {
-            const codes = await detector.detect(videoRef.current);
-            if (codes && codes.length && codes[0].rawValue) {
-              onScan && onScan(codes[0].rawValue);
-              return;
+          const video = videoRef.current;
+          if (video && video.readyState === video.HAVE_ENOUGH_DATA) {
+            const w = video.videoWidth;
+            const h = video.videoHeight;
+            if (w && h) {
+              canvas.width = w;
+              canvas.height = h;
+              ctx.drawImage(video, 0, 0, w, h);
+              try {
+                const imageData = ctx.getImageData(0, 0, w, h);
+                const code = jsQR(imageData.data, w, h, {
+                  inversionAttempts: "dontInvert",
+                });
+                if (code && code.data) {
+                  if (onScan) onScan(code.data);
+                  return;
+                }
+              } catch {}
             }
-          } catch {}
+          }
           rafRef.current = requestAnimationFrame(tick);
         };
         tick();
@@ -57,19 +70,10 @@ export default function QrScanner({ onScan }) {
     };
   }, []);
 
-  if (status === "unsupported") {
-    return (
-      <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-6 flex flex-col items-center text-center gap-2 min-h-[225px] justify-center">
-        <CameraOff className="w-8 h-8 text-amber-400" />
-        <p className="text-sm font-medium text-amber-300">Leitor não suportado</p>
-        <p className="text-xs text-[hsl(0_0%_63.9%)]">Use o Google Chrome ou Microsoft Edge no celular para escanear o QR Code da loja.</p>
-      </div>
-    );
-  }
-
   return (
     <div className="relative rounded-2xl overflow-hidden border border-[hsl(0_0%_14.9%)] bg-black aspect-[4/3]">
       <video ref={videoRef} muted playsInline className="w-full h-full object-cover" />
+      <canvas ref={canvasRef} className="hidden" />
       {status === "scanning" && (
         <div className="absolute inset-0 pointer-events-none">
           <div className="absolute inset-x-6 inset-y-8 border-2 border-white/40 rounded-2xl" />
