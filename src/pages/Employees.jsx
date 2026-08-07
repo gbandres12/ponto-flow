@@ -1,11 +1,15 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { Users, Plus, X, Trash2, Pencil, Loader2, Building2, Search } from "lucide-react";
+import { Users, Plus, X, Trash2, Pencil, Loader2, Building2, Search, FileText } from "lucide-react";
+import { exportFrequencySheet } from "@/lib/timesheetExport";
 
 const emptyForm = {
   full_name: "",
   cpf: "",
+  employee_code: "",
+  ctps: "",
   role: "",
+  department: "",
   store_id: "",
   hire_date: "",
   base_salary: "",
@@ -33,6 +37,9 @@ export default function Employees() {
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
   const [storeFilter, setStoreFilter] = useState("all");
+  const [exportEmp, setExportEmp] = useState(null);
+  const [exportMonth, setExportMonth] = useState("");
+  const [exporting, setExporting] = useState(false);
 
   async function load() {
     setLoading(true);
@@ -71,7 +78,10 @@ export default function Employees() {
     setForm({
       full_name: emp.full_name || "",
       cpf: emp.cpf || "",
+      employee_code: emp.employee_code || "",
+      ctps: emp.ctps || "",
       role: emp.role || "",
+      department: emp.department || "",
       store_id: emp.store_id || "",
       hire_date: emp.hire_date || "",
       base_salary: emp.base_salary ?? "",
@@ -111,6 +121,29 @@ export default function Employees() {
       await base44.entities.Employee.delete(emp.id);
       await load();
     } catch {}
+  }
+
+  function openExport(emp) {
+    const now = new Date();
+    setExportMonth(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
+    setExportEmp(emp);
+  }
+
+  async function doExport() {
+    if (!exportEmp || !exportMonth) return;
+    setExporting(true);
+    try {
+      const [y, mo] = exportMonth.split("-").map(Number);
+      const all = await base44.entities.PunchRecord.list("-timestamp", 1000);
+      const punches = all.filter((r) => {
+        const d = r.work_date || (r.timestamp || "").slice(0, 10);
+        return d.startsWith(exportMonth) && (r.employee_id === exportEmp.user_id || r.created_by_id === exportEmp.user_id || r.employee_id === exportEmp.id);
+      });
+      const store = stores.find((s) => s.id === exportEmp.store_id) || null;
+      exportFrequencySheet({ employee: exportEmp, store, year: y, month: mo - 1, punches });
+      setExportEmp(null);
+    } catch {}
+    setExporting(false);
   }
 
   return (
@@ -182,6 +215,9 @@ export default function Employees() {
                     </div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
+                    <button onClick={() => openExport(emp)} title="Exportar ficha de ponto" className="p-2 rounded-lg hover:bg-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-indigo-400 transition-colors">
+                      <FileText className="w-4 h-4" />
+                    </button>
                     <button onClick={() => openEdit(emp)} className="p-2 rounded-lg hover:bg-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white transition-colors">
                       <Pencil className="w-4 h-4" />
                     </button>
@@ -228,8 +264,17 @@ export default function Employees() {
                 <Field label="CPF">
                   <input value={form.cpf} onChange={(e) => setForm({ ...form, cpf: e.target.value })} placeholder="000.000.000-00" className={inputCls} />
                 </Field>
+                <Field label="Matrícula">
+                  <input value={form.employee_code} onChange={(e) => setForm({ ...form, employee_code: e.target.value })} placeholder="000045" className={inputCls} />
+                </Field>
+                <Field label="CTPS">
+                  <input value={form.ctps} onChange={(e) => setForm({ ...form, ctps: e.target.value })} placeholder="00000562562/02221" className={inputCls} />
+                </Field>
                 <Field label="Cargo *">
                   <input required value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} placeholder="Ex: Vendedor" className={inputCls} />
+                </Field>
+                <Field label="Lotação">
+                  <input value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} placeholder="001 Vendas" className={inputCls} />
                 </Field>
                 <Field label="Loja *">
                   <select required value={form.store_id} onChange={(e) => setForm({ ...form, store_id: e.target.value })} className={inputCls}>
@@ -269,6 +314,33 @@ export default function Employees() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {exportEmp && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={() => setExportEmp(null)}>
+          <div className="w-full max-w-sm rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_5%)] p-6" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-5">
+              <div>
+                <h2 className="text-lg font-display font-semibold">Ficha de ponto</h2>
+                <p className="text-xs text-[hsl(0_0%_63.9%)] mt-0.5">{exportEmp.full_name}</p>
+              </div>
+              <button onClick={() => setExportEmp(null)} className="p-2 rounded-lg hover:bg-[hsl(0_0%_14.9%)]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <label className="block text-xs font-medium text-[hsl(0_0%_63.9%)] mb-1.5">Mês de referência</label>
+            <input type="month" value={exportMonth} onChange={(e) => setExportMonth(e.target.value)} className={inputCls} />
+            <p className="text-[11px] text-[hsl(0_0%_45%)] mt-2">Exporta no formato Controle de Frequência (A4 paisagem).</p>
+            <div className="flex gap-3 pt-4">
+              <button type="button" onClick={() => setExportEmp(null)} className="flex-1 py-2.5 rounded-xl border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_10%)] transition-colors">
+                Cancelar
+              </button>
+              <button type="button" onClick={doExport} disabled={exporting} className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-indigo-500 text-white text-sm font-medium hover:bg-indigo-400 disabled:opacity-60 transition-colors">
+                {exporting && <Loader2 className="w-4 h-4 animate-spin" />} Exportar
+              </button>
+            </div>
           </div>
         </div>
       )}

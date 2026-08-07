@@ -11,6 +11,9 @@
     "cnpj": {
       "type": "string"
     },
+    "activity": {
+      "type": "string"
+    },
     "manager_name": {
       "type": "string"
     },

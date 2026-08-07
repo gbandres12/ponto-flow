@@ -5,7 +5,7 @@ import { Building2, Plus, X, Trash2, Loader2, FileText, MapPin } from "lucide-re
 import StoreQR from "@/components/StoreQR";
 import StoreEmployees from "@/components/StoreEmployees";
 
-const empty = { name: "", address: "", cnpj: "", manager_name: "" };
+const empty = { name: "", address: "", cnpj: "", activity: "", manager_name: "" };
 
 export default function Stores() {
   const { user } = useAuth();
@@ -152,6 +152,9 @@ export default function Stores() {
               </Field>
               <Field label="CNPJ">
                 <input value={form.cnpj} onChange={(e) => setForm({ ...form, cnpj: e.target.value })} className={inputCls} placeholder="00.000.000/0000-00" />
+              </Field>
+              <Field label="Atividade">
+                <input value={form.activity} onChange={(e) => setForm({ ...form, activity: e.target.value })} className={inputCls} placeholder="Ex: Comércio de confecções" />
               </Field>
               <Field label="Gerente responsável">
                 <input value={form.manager_name} onChange={(e) => setForm({ ...form, manager_name: e.target.value })} className={inputCls} placeholder={user?.full_name || user?.email || ""} />

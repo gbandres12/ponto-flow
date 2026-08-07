@@ -17,7 +17,16 @@
     "cpf": {
       "type": "string"
     },
+    "employee_code": {
+      "type": "string"
+    },
+    "ctps": {
+      "type": "string"
+    },
     "role": {
+      "type": "string"
+    },
+    "department": {
       "type": "string"
     },
     "hire_date": {

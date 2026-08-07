@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { Users, Plus, X, Loader2 } from "lucide-react";
 
-const empty = { full_name: "", cpf: "", role: "", hire_date: "", base_salary: "", hourly_rate: "", overtime_rate: "", status: "active" };
+const empty = { full_name: "", cpf: "", employee_code: "", ctps: "", role: "", department: "", hire_date: "", base_salary: "", hourly_rate: "", overtime_rate: "", status: "active" };
 
 const statusMap = {
   active: { label: "Ativo", cls: "bg-emerald-500/10 text-emerald-400" },
@@ -101,8 +101,17 @@ export default function StoreEmployees({ store, employees, onAdded }) {
                 <Field label="CPF">
                   <input value={form.cpf} onChange={(e) => setForm({ ...form, cpf: e.target.value })} placeholder="000.000.000-00" className={inputCls} />
                 </Field>
+                <Field label="Matrícula">
+                  <input value={form.employee_code} onChange={(e) => setForm({ ...form, employee_code: e.target.value })} placeholder="000045" className={inputCls} />
+                </Field>
+                <Field label="CTPS">
+                  <input value={form.ctps} onChange={(e) => setForm({ ...form, ctps: e.target.value })} placeholder="00000562562/02221" className={inputCls} />
+                </Field>
                 <Field label="Cargo *">
                   <input required value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} placeholder="Ex: Vendedor" className={inputCls} />
+                </Field>
+                <Field label="Lotação">
+                  <input value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} placeholder="001 Vendas" className={inputCls} />
                 </Field>
                 <Field label="Data de admissão">
                   <input type="date" value={form.hire_date} onChange={(e) => setForm({ ...form, hire_date: e.target.value })} className={inputCls} />
