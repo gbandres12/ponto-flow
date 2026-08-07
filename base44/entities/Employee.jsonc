@@ -70,6 +70,9 @@
     "read": {
       "$or": [
         {
+          "data.user_id": "{{user.id}}"
+        },
+        {
           "data.store_id": {
             "$in": "{{user.data.store_ids}}"
           }
