@@ -9,16 +9,33 @@ export default function QrScanner({ onScan }) {
   const rafRef = useRef(null);
   const [status, setStatus] = useState("starting");
   const [error, setError] = useState("");
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     let live = true;
 
+    async function getStream() {
+      // Tenta a câmera traseira primeiro; se falhar, usa qualquer câmera disponível.
+      const tries = [
+        { video: { facingMode: { exact: "environment" } }, audio: false },
+        { video: { facingMode: "environment" }, audio: false },
+        { video: true, audio: false },
+      ];
+      for (const opts of tries) {
+        try {
+          return await navigator.mediaDevices.getUserMedia(opts);
+        } catch (e) {
+          if (opts === tries[tries.length - 1]) throw e;
+        }
+      }
+    }
+
     async function start() {
+      // Aguarda a câmera frontal (facial) ser liberada antes de solicitar a traseira.
+      await new Promise((r) => setTimeout(r, 500));
+      if (!live) return;
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "environment" },
-          audio: false,
-        });
+        const stream = await getStream();
         if (!live) {
           stream.getTracks().forEach((t) => t.stop());
           return;
@@ -68,7 +85,15 @@ export default function QrScanner({ onScan }) {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());
     };
-  }, []);
+  }, [retryCount]);
+
+  function retry() {
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());
+    setError("");
+    setStatus("starting");
+    setRetryCount((c) => c + 1);
+  }
 
   return (
     <div className="relative rounded-2xl overflow-hidden border border-[hsl(0_0%_14.9%)] bg-black aspect-[4/3]">
@@ -86,9 +111,12 @@ export default function QrScanner({ onScan }) {
         </div>
       )}
       {status === "error" && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center gap-2">
+        <div className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center gap-3">
           <CameraOff className="w-8 h-8 text-rose-400" />
-          <p className="text-sm text-rose-400">{error}</p>
+          <p className="text-sm text-rose-400 max-w-xs">{error}</p>
+          <button onClick={retry} className="mt-1 px-4 py-2 rounded-lg bg-indigo-500 text-white text-xs font-medium hover:bg-indigo-400 transition-colors min-h-[40px]">
+            Tentar novamente
+          </button>
         </div>
       )}
     </div>
