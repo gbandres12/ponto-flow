@@ -4,6 +4,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { Clock, MapPin, Loader2, CheckCircle2, AlertTriangle, QrCode, RotateCcw, Store } from "lucide-react";
 import PunchCamera from "@/components/PunchCamera";
 import QrScanner from "@/components/QrScanner";
+import PunchWizard from "@/components/PunchWizard";
 import { nextPunchType, punchMeta, BTN_COLOR } from "@/lib/punchTypes";
 
 export default function PunchClock() {
@@ -60,6 +61,7 @@ export default function PunchClock() {
 
   const punchType = nextPunchType(todayRecords);
   const meta = punchMeta(punchType);
+  const isSimpleEmployee = user?.data?.account_type === "employee" && user?.role !== "admin";
 
   function handleQrScan(raw) {
     try {
@@ -121,6 +123,8 @@ export default function PunchClock() {
 
   const fmt = (d) =>
     d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+  if (isSimpleEmployee) return <PunchWizard />;
 
   return (
     <div className="space-y-6">
