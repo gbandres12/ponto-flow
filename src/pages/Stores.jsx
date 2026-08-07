@@ -3,12 +3,14 @@ import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import { Building2, Plus, X, Trash2, Loader2, FileText, MapPin } from "lucide-react";
 import StoreQR from "@/components/StoreQR";
+import StoreEmployees from "@/components/StoreEmployees";
 
 const empty = { name: "", address: "", cnpj: "", manager_name: "" };
 
 export default function Stores() {
   const { user } = useAuth();
   const [stores, setStores] = useState([]);
+  const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(empty);
@@ -22,7 +24,12 @@ export default function Stores() {
   async function load() {
     setLoading(true);
     try {
-      setStores(await base44.entities.Store.list("-created_date"));
+      const [sts, emps] = await Promise.all([
+        base44.entities.Store.list("-created_date"),
+        base44.entities.Employee.list("-created_date", 500),
+      ]);
+      setStores(sts);
+      setEmployees(emps);
     } catch {}
     setLoading(false);
   }
@@ -121,6 +128,7 @@ export default function Stores() {
                 </div>
               </div>
               <StoreQR store={s} />
+              <StoreEmployees store={s} employees={employees} onAdded={load} />
             </div>
           ))}
         </div>
