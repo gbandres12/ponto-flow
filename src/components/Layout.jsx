@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from "react";
 import { Outlet, NavLink, useLocation } from "react-router-dom";
-import { Clock, LayoutDashboard, History, Hourglass, FileCheck, CalendarDays, Users, Building2, Menu, X } from "lucide-react";
+import { Clock, LayoutDashboard, History, Hourglass, FileCheck, CalendarDays, Users, Building2, Menu, X, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 
 const navItems = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+  { to: "/painel-gerente", label: "Painel do Gerente", icon: ShieldCheck, managerOnly: true },
   { to: "/ponto", label: "Registrar Ponto", icon: Clock },
   { to: "/historico", label: "Histórico", icon: History },
   { to: "/banco-horas", label: "Banco de Horas", icon: Hourglass },

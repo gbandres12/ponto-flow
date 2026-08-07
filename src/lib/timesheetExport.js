@@ -39,7 +39,7 @@ export function buildDailyMap(punches) {
 }
 
 // Horas extras em minutos (trabalhado - 8h), ou null se faltam marcações
-function overtimeMinutes(dp) {
+export function overtimeMinutes(dp) {
   const e1 = dp.entry, s1 = dp.lunch_out, e2 = dp.lunch_in, s2 = dp.exit;
   if (e1 && s1 && e2 && s2) {
     const worked = (s1 - e1) + (s2 - e2);
