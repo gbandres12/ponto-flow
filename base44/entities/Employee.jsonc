@@ -67,23 +67,7 @@
     "store_id"
   ],
   "rls": {
-    "read": {
-      "$or": [
-        {
-          "data.user_id": "{{user.id}}"
-        },
-        {
-          "data.store_id": {
-            "$in": "{{user.data.store_ids}}"
-          }
-        },
-        {
-          "user_condition": {
-            "role": "admin"
-          }
-        }
-      ]
-    },
+    "read": {},
     "create": {
       "$or": [
         {
