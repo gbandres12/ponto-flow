@@ -66,21 +66,15 @@ export default function PunchWizard() {
 
   useEffect(() => {
     base44.entities.Store.list("name")
-      .then(setStores)
+      .then((all) => {
+        const ids = user?.data?.store_ids;
+        setStores(ids && ids.length ? all.filter((s) => ids.includes(s.id)) : all);
+      })
       .catch(() => {})
       .finally(() => setLoadingStores(false));
-  }, []);
-
-  const [myEmployee, setMyEmployee] = useState(null);
-  const [linkChecked, setLinkChecked] = useState(false);
-  const [storeError, setStoreError] = useState("");
-
-  useEffect(() => {
-    base44.entities.Employee.list("-created_date", 50)
-      .then((emps) => setMyEmployee(emps.find((e) => e.user_id === user?.id) || null))
-      .catch(() => setMyEmployee(null))
-      .finally(() => setLinkChecked(true));
   }, [user]);
+
+  const [storeError, setStoreError] = useState("");
 
   function resetDownstream(from) {
     if (from === "store") {
@@ -97,16 +91,6 @@ export default function PunchWizard() {
 
   async function selectStore(s) {
     setStoreError("");
-    if (!linkChecked) return;
-    if (!myEmployee) {
-      setStoreError("Sua conta ainda não está vinculada a um funcionário. Contate o administrador.");
-      return;
-    }
-    if (myEmployee.store_id !== s.id) {
-      const linked = stores.find((st) => st.id === myEmployee.store_id);
-      setStoreError(`Você não está vinculado à loja "${s.name}". Sua loja é "${linked?.name || "não identificada"}".`);
-      return;
-    }
     setSelectedStore(s);
     resetDownstream("store");
     setLoadingEmps(true);
@@ -178,7 +162,7 @@ export default function PunchWizard() {
       const { file_url } = await base44.integrations.Core.UploadFile({ file });
       const ts = new Date().toISOString();
       await base44.entities.PunchRecord.create({
-        employee_id: selectedEmployee.user_id || user?.id || "demo",
+        employee_id: selectedEmployee.id,
         employee_name: selectedEmployee.full_name,
         store_id: selectedStore.id,
         store_name: selectedStore.name,
