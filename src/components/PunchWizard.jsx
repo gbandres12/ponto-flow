@@ -1,27 +1,22 @@
 import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
-import { useAuth } from "@/lib/AuthContext";
 import {
-  Clock, MapPin, Loader2, CheckCircle2, AlertTriangle, QrCode, Store as StoreIcon,
-  UserCircle, RotateCcw, Camera, ArrowLeft, Building2, Users,
+  MapPin, Loader2, CheckCircle2, AlertTriangle, QrCode, Store as StoreIcon,
+  UserCircle, RotateCcw, Camera, ArrowLeft,
 } from "lucide-react";
 import PunchCamera from "@/components/PunchCamera";
 import QrScanner from "@/components/QrScanner";
 import { nextPunchType, punchMeta, BTN_COLOR } from "@/lib/punchTypes";
 
 const STEPS = [
-  { key: "store", label: "Loja" },
+  { key: "qr", label: "QR Code" },
   { key: "employee", label: "Funcionário" },
   { key: "face", label: "Facial" },
-  { key: "qr", label: "QR Code" },
 ];
 
 export default function PunchWizard() {
-  const { user } = useAuth();
-  const [step, setStep] = useState("store");
-  const [stores, setStores] = useState([]);
+  const [step, setStep] = useState("qr");
   const [employees, setEmployees] = useState([]);
-  const [loadingStores, setLoadingStores] = useState(true);
   const [loadingEmps, setLoadingEmps] = useState(false);
   const [selectedStore, setSelectedStore] = useState(null);
   const [selectedEmployee, setSelectedEmployee] = useState(null);
@@ -64,44 +59,46 @@ export default function PunchWizard() {
     );
   }, []);
 
-  useEffect(() => {
-    base44.entities.Store.list("name")
-      .then((all) => {
-        const ids = user?.data?.store_ids;
-        setStores(ids && ids.length ? all.filter((s) => ids.includes(s.id)) : all);
-      })
-      .catch(() => {})
-      .finally(() => setLoadingStores(false));
-  }, [user]);
-
-  const [storeError, setStoreError] = useState("");
-
-  function resetDownstream(from) {
-    if (from === "store") {
-      setSelectedEmployee(null);
-      setEmployees([]);
+  async function handleQrScan(raw) {
+    try {
+      const data = JSON.parse(raw);
+      if (data.v !== "vibepunch" || !data.sid) {
+        setScanError("QR Code inválido.");
+        return;
+      }
+      const store = await base44.entities.Store.get(data.sid).catch(() => null);
+      if (!store) {
+        setScanError("Loja não encontrada para este QR Code.");
+        return;
+      }
+      setSelectedStore(store);
+      setScanned(true);
+      setScanError("");
+      setStep("employee");
+      setLoadingEmps(true);
+      try {
+        const emps = await base44.entities.Employee.filter({ store_id: store.id, status: "active" });
+        setEmployees(emps);
+      } catch {
+        setEmployees([]);
+      }
+      setLoadingEmps(false);
+    } catch {
+      setScanError("QR Code não reconhecido.");
     }
+  }
+
+  function backToQr() {
+    setSelectedStore(null);
+    setSelectedEmployee(null);
+    setEmployees([]);
+    setScanned(false);
+    setScanError("");
     setPhotoBlob(null);
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     setPhotoUrl(null);
-    setScanned(false);
-    setScanError("");
     setResult(null);
-  }
-
-  async function selectStore(s) {
-    setStoreError("");
-    setSelectedStore(s);
-    resetDownstream("store");
-    setLoadingEmps(true);
-    setStep("employee");
-    try {
-      const emps = await base44.entities.Employee.filter({ store_id: s.id, status: "active" });
-      setEmployees(emps);
-    } catch {
-      setEmployees([]);
-    }
-    setLoadingEmps(false);
+    setStep("qr");
   }
 
   function selectEmployee(emp) {
@@ -109,17 +106,13 @@ export default function PunchWizard() {
     setPhotoBlob(null);
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     setPhotoUrl(null);
-    setScanned(false);
-    setScanError("");
     setResult(null);
     setStep("face");
     const today = new Date().toISOString().slice(0, 10);
     base44.entities.PunchRecord
       .filter({ work_date: today })
       .then((recs) => {
-        const mine = recs.filter(
-          (r) => r.employee_id === emp.user_id || r.employee_id === emp.id || r.created_by_id === emp.user_id
-        );
+        const mine = recs.filter((r) => r.employee_id === emp.id);
         setTodayRecords(mine);
       })
       .catch(() => {});
@@ -129,25 +122,6 @@ export default function PunchWizard() {
     setPhotoBlob(blob);
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     setPhotoUrl(URL.createObjectURL(blob));
-    setStep("qr");
-  }
-
-  function handleQrScan(raw) {
-    try {
-      const data = JSON.parse(raw);
-      if (data.v !== "vibepunch" || !data.sid) {
-        setScanError("QR Code inválido.");
-        return;
-      }
-      if (selectedStore && data.sid !== selectedStore.id) {
-        setScanError("QR não corresponde à loja selecionada.");
-        return;
-      }
-      setScanned(true);
-      setScanError("");
-    } catch {
-      setScanError("QR Code não reconhecido.");
-    }
   }
 
   const punchType = nextPunchType(todayRecords);
@@ -178,11 +152,6 @@ export default function PunchWizard() {
       });
       setResult({ success: true, punchType });
       setTodayRecords((prev) => [...prev, { punch_type: punchType, timestamp: ts }]);
-      setPhotoBlob(null);
-      if (photoUrl) URL.revokeObjectURL(photoUrl);
-      setPhotoUrl(null);
-      setScanned(false);
-      setStep("face");
     } catch {
       setResult({ error: "Falha ao registrar ponto. Tente novamente." });
     }
@@ -190,16 +159,7 @@ export default function PunchWizard() {
   }
 
   function fullRestart() {
-    setSelectedStore(null);
-    setSelectedEmployee(null);
-    setEmployees([]);
-    setPhotoBlob(null);
-    if (photoUrl) URL.revokeObjectURL(photoUrl);
-    setPhotoUrl(null);
-    setScanned(false);
-    setScanError("");
-    setResult(null);
-    setStep("store");
+    backToQr();
   }
 
   const fmt = (d) => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
@@ -208,7 +168,7 @@ export default function PunchWizard() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-display font-semibold tracking-tight">Registrar Ponto</h1>
-        <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">Selecione a loja, seu nome, faça a verificação facial e o leitor de QR Code da loja é ativado automaticamente.</p>
+        <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">Escaneie o QR Code da loja, selecione o seu nome e faça a verificação facial.</p>
       </div>
 
       {/* Live clock */}
@@ -248,39 +208,28 @@ export default function PunchWizard() {
 
       {/* Step content */}
       <div className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-5 min-h-[260px]">
-        {/* STORE */}
-        {step === "store" && (
+        {/* QR */}
+        {step === "qr" && (
           <div className="space-y-4">
             <div className="flex items-center gap-2 text-white font-medium">
-              <Building2 className="w-4 h-4 text-indigo-400" /> Em qual loja você está trabalhando?
+              <QrCode className="w-4 h-4 text-indigo-400" /> Leitura do QR Code da loja
             </div>
-            {loadingStores ? (
-              <div className="flex items-center gap-2 text-sm text-[hsl(0_0%_63.9%)]"><Loader2 className="w-4 h-4 animate-spin" /> Carregando lojas...</div>
-            ) : stores.length === 0 ? (
-              <p className="text-sm text-[hsl(0_0%_63.9%)]">Nenhuma loja cadastrada.</p>
+            {scanned && selectedStore ? (
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/15 flex items-center justify-center"><CheckCircle2 className="w-5 h-5 text-emerald-400" /></div>
+                <div>
+                  <div className="text-sm font-medium text-emerald-300">Loja confirmada</div>
+                  <div className="text-xs text-emerald-400/80">{selectedStore.name}</div>
+                </div>
+                <button onClick={backToQr} className="ml-auto flex items-center gap-1.5 text-xs text-[hsl(0_0%_63.9%)] hover:text-white px-2.5 py-2 rounded-lg hover:bg-[hsl(0_0%_10%)] min-h-[44px]">
+                  <RotateCcw className="w-3.5 h-3.5" /> Trocar loja
+                </button>
+              </div>
             ) : (
-              <div className="grid sm:grid-cols-2 gap-3">
-                {stores.map((s) => (
-                  <button
-                    key={s.id}
-                    onClick={() => selectStore(s)}
-                    className="text-left rounded-xl border border-[hsl(0_0%_14.9%)] hover:border-indigo-500 hover:bg-indigo-500/5 active:scale-[0.98] p-4 min-h-[64px] transition-all"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-lg bg-indigo-500/15 flex items-center justify-center"><StoreIcon className="w-4 h-4 text-indigo-400" /></div>
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium truncate">{s.name}</div>
-                        {s.address && <div className="text-xs text-[hsl(0_0%_63.9%)] truncate">{s.address}</div>}
-                      </div>
-                    </div>
-                  </button>
-                ))}
-              </div>
+              <QrScanner onScan={handleQrScan} />
             )}
-            {storeError && (
-              <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-sm text-rose-400">
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /> {storeError}
-              </div>
+            {scanError && (
+              <div className="flex items-center gap-1.5 text-xs text-rose-400"><AlertTriangle className="w-3.5 h-3.5" /> {scanError}</div>
             )}
           </div>
         )}
@@ -292,7 +241,7 @@ export default function PunchWizard() {
               <div className="flex items-center gap-2 text-white font-medium">
                 <UserCircle className="w-4 h-4 text-indigo-400" /> Selecione o seu nome
               </div>
-              <button onClick={() => { resetDownstream("store"); setSelectedStore(null); setStep("store"); }} className="flex items-center gap-1 text-xs text-[hsl(0_0%_63.9%)] hover:text-white px-2 py-2 -mr-2 rounded-lg hover:bg-[hsl(0_0%_10%)] min-h-[44px]">
+              <button onClick={backToQr} className="flex items-center gap-1 text-xs text-[hsl(0_0%_63.9%)] hover:text-white px-2 py-2 -mr-2 rounded-lg hover:bg-[hsl(0_0%_10%)] min-h-[44px]">
                 <ArrowLeft className="w-3.5 h-3.5" /> Trocar loja
               </button>
             </div>
@@ -341,41 +290,9 @@ export default function PunchWizard() {
             )}
             <PunchCamera onCapture={onCapture} capturedUrl={photoUrl} />
             {photoBlob && (
-              <div className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-sm text-emerald-400">
-                <span className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> Foto validada.</span>
-                <button onClick={() => setStep("qr")} className="text-xs text-emerald-300 hover:text-white px-2 py-1 rounded-lg hover:bg-emerald-500/10">Ir para o QR Code →</button>
+              <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-sm text-emerald-400">
+                <CheckCircle2 className="w-4 h-4" /> Foto validada. Toque em "Registrar" para confirmar.
               </div>
-            )}
-          </div>
-        )}
-
-        {/* QR */}
-        {step === "qr" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-white font-medium">
-                <QrCode className="w-4 h-4 text-indigo-400" /> Leitura do QR Code da loja
-              </div>
-              <button onClick={() => { setScanned(false); setScanError(""); setStep("face"); }} className="flex items-center gap-1 text-xs text-[hsl(0_0%_63.9%)] hover:text-white px-2 py-2 -mr-2 rounded-lg hover:bg-[hsl(0_0%_10%)] min-h-[44px]">
-                <ArrowLeft className="w-3.5 h-3.5" /> Voltar
-              </button>
-            </div>
-            {scanned ? (
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-emerald-500/15 flex items-center justify-center"><CheckCircle2 className="w-5 h-5 text-emerald-400" /></div>
-                <div>
-                  <div className="text-sm font-medium text-emerald-300">Presença confirmada</div>
-                  <div className="text-xs text-emerald-400/80">{selectedStore?.name}</div>
-                </div>
-                <button onClick={() => { setScanned(false); setScanError(""); }} className="ml-auto flex items-center gap-1.5 text-xs text-[hsl(0_0%_63.9%)] hover:text-white px-2.5 py-2 rounded-lg hover:bg-[hsl(0_0%_10%)] min-h-[44px]">
-                  <RotateCcw className="w-3.5 h-3.5" /> Escanear novamente
-                </button>
-              </div>
-            ) : (
-              <QrScanner onScan={handleQrScan} />
-            )}
-            {scanError && (
-              <div className="flex items-center gap-1.5 text-xs text-rose-400"><AlertTriangle className="w-3.5 h-3.5" /> {scanError}</div>
             )}
           </div>
         )}
