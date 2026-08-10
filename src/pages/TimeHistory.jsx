@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { MapPin, CheckCircle2, Search, Clock, Download, Loader2 } from "lucide-react";
+import { MapPin, CheckCircle2, Search, Clock, Download, Loader2, X, User } from "lucide-react";
 import jsPDF from "jspdf";
 import { punchMeta, isEntry, isExit, CHIP_COLOR } from "@/lib/punchTypes";
+import { Image } from "@/components/ui/image";
 
 export default function TimeHistory() {
   const [records, setRecords] = useState([]);
@@ -10,6 +11,7 @@ export default function TimeHistory() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [exporting, setExporting] = useState(false);
+  const [photoView, setPhotoView] = useState(null);
 
   useEffect(() => {
     (async () => {
@@ -150,12 +152,21 @@ export default function TimeHistory() {
               <div className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] divide-y divide-[hsl(0_0%_10%)] overflow-hidden">
                 {recs.map((r) => (
                   <div key={r.id} className="flex items-center gap-4 p-4 hover:bg-[hsl(0_0%_10%)] transition-colors">
-                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${CHIP_COLOR[punchMeta(r.punch_type).color]}`}>
-                      {(() => { const I = punchMeta(r.punch_type).icon; return <I className="w-5 h-5" />; })()}
-                    </div>
+                    {r.photo_url ? (
+                      <button onClick={() => setPhotoView(r)} className="w-12 h-12 rounded-xl overflow-hidden border border-[hsl(0_0%_14.9%)] shrink-0 hover:border-indigo-500 transition-colors">
+                        <Image src={r.photo_url} alt="Foto facial" className="w-full h-full" fittingType="fill" />
+                      </button>
+                    ) : (
+                      <div className="w-12 h-12 rounded-xl bg-[hsl(0_0%_10%)] flex items-center justify-center shrink-0">
+                        <User className="w-5 h-5 text-[hsl(0_0%_45%)]" />
+                      </div>
+                    )}
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-sm font-medium">{punchMeta(r.punch_type).label}</span>
+                        <span className="text-xs text-[hsl(0_0%_63.9%)] flex items-center gap-1">
+                          <User className="w-3 h-3" /> {r.employee_name || "—"}
+                        </span>
                         {r.face_verified && (
                           <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400">
                             <CheckCircle2 className="w-3 h-3" /> facial
@@ -174,6 +185,32 @@ export default function TimeHistory() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {photoView && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm" onClick={() => setPhotoView(null)}>
+          <div className="relative max-w-md w-full rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_5%)] p-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <div className="text-sm font-medium">{photoView.employee_name || "Funcionário"}</div>
+                <div className="text-xs text-[hsl(0_0%_63.9%)]">{punchMeta(photoView.punch_type).label} · {new Date(photoView.timestamp).toLocaleString("pt-BR")}</div>
+              </div>
+              <button onClick={() => setPhotoView(null)} className="p-2 rounded-lg hover:bg-[hsl(0_0%_14.9%)]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {photoView.photo_url && (
+              <div className="rounded-xl overflow-hidden border border-[hsl(0_0%_14.9%)] aspect-[4/3]">
+                <Image src={photoView.photo_url} alt="Foto de verificação facial" className="w-full h-full" fittingType="fill" />
+              </div>
+            )}
+            {photoView.face_verified && (
+              <div className="mt-3 flex items-center gap-1.5 text-xs text-emerald-400">
+                <CheckCircle2 className="w-3.5 h-3.5" /> Verificação facial confirmada
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>
