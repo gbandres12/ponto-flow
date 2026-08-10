@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { MapPin, CheckCircle2, Search, Clock, Download, Loader2, X, User } from "lucide-react";
+import { MapPin, CheckCircle2, Search, Clock, Download, Loader2, X, User, Store } from "lucide-react";
 import jsPDF from "jspdf";
 import { punchMeta, isEntry, isExit, CHIP_COLOR } from "@/lib/punchTypes";
 import { Image } from "@/components/ui/image";
@@ -10,6 +10,7 @@ export default function TimeHistory() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
+  const [storeFilter, setStoreFilter] = useState("all");
   const [exporting, setExporting] = useState(false);
   const [photoView, setPhotoView] = useState(null);
 
@@ -23,11 +24,15 @@ export default function TimeHistory() {
     })();
   }, []);
 
+  const stores = Array.from(new Set(records.map((r) => r.store_name).filter(Boolean)));
+
   const filtered = records.filter((r) => {
     if (filter !== "all" && (filter === "in" ? !isEntry(r.punch_type) : !isExit(r.punch_type))) return false;
+    if (storeFilter !== "all" && r.store_name !== storeFilter) return false;
     if (search) {
       const d = new Date(r.timestamp).toLocaleString("pt-BR");
-      return d.includes(search) || (r.employee_name || "").toLowerCase().includes(search.toLowerCase());
+      const hay = `${d} ${r.employee_name || ""} ${r.store_name || ""}`.toLowerCase();
+      return hay.includes(search.toLowerCase());
     }
     return true;
   });
@@ -80,11 +85,13 @@ export default function TimeHistory() {
           const tipo = punchMeta(r.punch_type).label;
           const hora = new Date(r.timestamp).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
           const local = r.latitude ? `${r.latitude.toFixed(4)}, ${r.longitude.toFixed(4)}` : "—";
-          const nome = r.employee_name || "—";
+          const nome = (r.employee_name || "—").slice(0, 22);
+          const loja = (r.store_name || "—").slice(0, 20);
           doc.text(tipo, margin, y);
-          doc.text(hora, margin + 25, y);
-          doc.text(nome, margin + 45, y);
-          doc.text(local, margin + 110, y);
+          doc.text(hora, margin + 24, y);
+          doc.text(nome, margin + 42, y);
+          doc.text(loja, margin + 96, y);
+          doc.text(local, margin + 132, y);
           y += 5.5;
         });
         y += 3;
@@ -135,6 +142,27 @@ export default function TimeHistory() {
         </div>
       </div>
 
+      {stores.length > 0 && (
+        <div className="flex flex-wrap gap-2 items-center">
+          <span className="text-xs text-[hsl(0_0%_63.9%)] flex items-center gap-1.5"><Store className="w-3.5 h-3.5" /> Loja:</span>
+          <button
+            onClick={() => setStoreFilter("all")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${storeFilter === "all" ? "bg-indigo-500 text-white" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white"}`}
+          >
+            Todas
+          </button>
+          {stores.map((s) => (
+            <button
+              key={s}
+              onClick={() => setStoreFilter(s)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${storeFilter === s ? "bg-indigo-500 text-white" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white"}`}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
+
       {loading ? (
         <div className="text-sm text-[hsl(0_0%_63.9%)]">Carregando...</div>
       ) : groups.length === 0 ? (
@@ -164,6 +192,11 @@ export default function TimeHistory() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-sm font-medium">{punchMeta(r.punch_type).label}</span>
+                        {r.store_name && (
+                          <span className="inline-flex items-center gap-1 text-[11px] text-indigo-300 bg-indigo-500/10 border border-indigo-500/20 px-1.5 py-0.5 rounded-md">
+                            <Store className="w-3 h-3" /> {r.store_name}
+                          </span>
+                        )}
                         <span className="text-xs text-[hsl(0_0%_63.9%)] flex items-center gap-1">
                           <User className="w-3 h-3" /> {r.employee_name || "—"}
                         </span>
