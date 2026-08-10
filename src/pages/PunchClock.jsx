@@ -196,13 +196,20 @@ export default function PunchClock() {
           <label className="text-xs font-medium text-[hsl(0_0%_63.9%)] uppercase tracking-wider flex items-center gap-2">
             <Clock className="w-3.5 h-3.5" /> Verificação Facial
           </label>
-          <PunchCamera
-            onCapture={(blob) => {
-              setPhotoBlob(blob);
-              setPhotoUrl(URL.createObjectURL(blob));
-            }}
-            capturedUrl={photoUrl}
-          />
+          {scannedStore ? (
+            <PunchCamera
+              onCapture={(blob) => {
+                setPhotoBlob(blob);
+                setPhotoUrl(URL.createObjectURL(blob));
+              }}
+              capturedUrl={photoUrl}
+            />
+          ) : (
+            <div className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] aspect-[4/3] flex flex-col items-center justify-center text-center gap-2 p-4">
+              <Clock className="w-8 h-8 text-[hsl(0_0%_45%)]" />
+              <p className="text-sm text-[hsl(0_0%_63.9%)]">Escanee o QR Code da loja para liberar a verificação facial.</p>
+            </div>
+          )}
         </div>
 
         {/* GPS */}

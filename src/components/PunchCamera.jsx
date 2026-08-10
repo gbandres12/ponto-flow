@@ -8,27 +8,42 @@ export default function PunchCamera({ onCapture, capturedUrl }) {
   const [ready, setReady] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const [error, setError] = useState(null);
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     let active = true;
     async function start() {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "user", width: 480, height: 360 },
-          audio: false,
-        });
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: "user" },
+            audio: false,
+          });
+        } catch {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
         if (!active) {
           stream.getTracks().forEach((t) => t.stop());
           return;
         }
         streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play();
+        const video = videoRef.current;
+        if (video) {
+          video.srcObject = stream;
+          // Aguarda o primeiro frame real antes de liberar a captura (evita foto preta no mobile).
+          const onFrame = () => {
+            if (!active) return;
+            if (video.videoWidth > 0) {
+              setReady(true);
+            }
+          };
+          video.addEventListener("loadeddata", onFrame);
+          video.addEventListener("playing", onFrame);
+          await video.play().catch(() => {});
         }
-        setReady(true);
       } catch (e) {
-        setError("Câmera indisponível. Verifique as permissões do navegador.");
+        if (active) setError("Câmera indisponível. Verifique as permissões do navegador.");
       }
     }
     start();
@@ -36,20 +51,42 @@ export default function PunchCamera({ onCapture, capturedUrl }) {
       active = false;
       if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());
     };
-  }, []);
+  }, [retryCount]);
+
+  function retry() {
+    if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());
+    setError(null);
+    setReady(false);
+    setRetryCount((c) => c + 1);
+  }
 
   async function handleCapture() {
-    if (!videoRef.current || !canvasRef.current) return;
-    setCapturing(true);
     const video = videoRef.current;
     const canvas = canvasRef.current;
-    canvas.width = 480;
-    canvas.height = 360;
+    if (!video || !canvas) return;
+    // Garante que há um frame válido antes de capturar.
+    if (video.readyState < 2 || !video.videoWidth) {
+      setCapturing(true);
+      const t = setInterval(() => {
+        if (video.readyState >= 2 && video.videoWidth) {
+          clearInterval(t);
+          setCapturing(false);
+          handleCapture();
+        }
+      }, 100);
+      setTimeout(() => clearInterval(t), 3000);
+      return;
+    }
+    setCapturing(true);
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
     const ctx = canvas.getContext("2d");
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     canvas.toBlob(
       (blob) => {
-        onCapture && onCapture(blob);
+        if (blob && blob.size > 0) {
+          onCapture && onCapture(blob);
+        }
         setCapturing(false);
       },
       "image/jpeg",
@@ -78,8 +115,11 @@ export default function PunchCamera({ onCapture, capturedUrl }) {
         </div>
       )}
       {error && (
-        <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-rose-400">
-          {error}
+        <div className="absolute inset-0 flex flex-col items-center justify-center p-4 text-center gap-3">
+          <p className="text-sm text-rose-400 max-w-xs">{error}</p>
+          <button onClick={retry} className="px-4 py-2 rounded-lg bg-indigo-500 text-white text-xs font-medium hover:bg-indigo-400 transition-colors min-h-[40px]">
+            Tentar novamente
+          </button>
         </div>
       )}
       {ready && (
