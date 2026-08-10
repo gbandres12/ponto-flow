@@ -77,7 +77,7 @@ export default function PunchWizard() {
       setStep("employee");
       setLoadingEmps(true);
       try {
-        const emps = await base44.entities.Employee.filter({ store_id: store.id, status: "active" });
+        const emps = await base44.entities.Employee.filter({ status: "active" });
         setEmployees(emps);
       } catch {
         setEmployees([]);
@@ -246,12 +246,12 @@ export default function PunchWizard() {
               </button>
             </div>
             {selectedStore && (
-              <div className="text-xs text-[hsl(0_0%_63.9%)]">Loja: <span className="text-white font-medium">{selectedStore.name}</span></div>
+              <div className="text-xs text-[hsl(0_0%_63.9%)]">Ponto na loja: <span className="text-white font-medium">{selectedStore.name}</span></div>
             )}
             {loadingEmps ? (
               <div className="flex items-center gap-2 text-sm text-[hsl(0_0%_63.9%)]"><Loader2 className="w-4 h-4 animate-spin" /> Carregando funcionários...</div>
             ) : employees.length === 0 ? (
-              <p className="text-sm text-[hsl(0_0%_63.9%)]">Nenhum funcionário ativo vinculado a esta loja.</p>
+              <p className="text-sm text-[hsl(0_0%_63.9%)]">Nenhum funcionário cadastrado no sistema.</p>
             ) : (
               <div className="grid gap-2">
                 {employees.map((e) => (
