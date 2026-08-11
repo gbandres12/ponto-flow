@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { MapPin, CheckCircle2, Search, Clock, Download, Loader2, X, User, Store } from "lucide-react";
+import { MapPin, CheckCircle2, Search, Clock, Download, Loader2, X, User, Store, Pencil } from "lucide-react";
 import jsPDF from "jspdf";
+import { useAuth } from "@/lib/AuthContext";
+import PunchEditDialog from "@/components/PunchEditDialog";
 import { punchMeta, isEntry, isExit, CHIP_COLOR } from "@/lib/punchTypes";
 import { Image } from "@/components/ui/image";
 
@@ -13,6 +15,9 @@ export default function TimeHistory() {
   const [storeFilter, setStoreFilter] = useState("all");
   const [exporting, setExporting] = useState(false);
   const [photoView, setPhotoView] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const { user } = useAuth();
+  const canEdit = user?.role === "admin" || user?.data?.account_type === "manager";
 
   useEffect(() => {
     (async () => {
@@ -210,8 +215,15 @@ export default function TimeHistory() {
                         <MapPin className="w-3 h-3" /> {r.latitude?.toFixed(4)}, {r.longitude?.toFixed(4)} {r.location_accuracy ? `· ±${Math.round(r.location_accuracy)}m` : ""}
                       </div>
                     </div>
-                    <div className="text-right shrink-0">
-                      <div className="text-sm font-medium tabular-nums">{new Date(r.timestamp).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <div className="text-right">
+                        <div className="text-sm font-medium tabular-nums">{new Date(r.timestamp).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</div>
+                      </div>
+                      {canEdit && (
+                        <button onClick={() => setEditing(r)} title="Editar horário" className="w-9 h-9 rounded-lg bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500/20 flex items-center justify-center transition-colors">
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -245,6 +257,14 @@ export default function TimeHistory() {
             )}
           </div>
         </div>
+      )}
+
+      {editing && (
+        <PunchEditDialog
+          record={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(upd) => setRecords((prev) => prev.map((r) => (r.id === upd.id ? upd : r)))}
+        />
       )}
     </div>
   );
