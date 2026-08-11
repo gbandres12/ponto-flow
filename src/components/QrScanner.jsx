@@ -7,33 +7,38 @@ export default function QrScanner({ onScan }) {
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
   const rafRef = useRef(null);
+  const onScanRef = useRef(onScan);
   const [status, setStatus] = useState("starting");
   const [error, setError] = useState("");
   const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
+    onScanRef.current = onScan;
+  }, [onScan]);
+
+  useEffect(() => {
     let live = true;
 
     async function getStream() {
-      // Tenta a câmera traseira primeiro; se falhar, usa qualquer câmera disponível.
-      const tries = [
-        { video: { facingMode: { exact: "environment" } }, audio: false },
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error("unsupported");
+      }
+      // Camera traseira em resolucao media — alta resolucao deixa o jsQR lento
+      const constraints = [
+        { video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
         { video: { facingMode: "environment" }, audio: false },
         { video: true, audio: false },
       ];
-      for (const opts of tries) {
+      for (const opts of constraints) {
         try {
           return await navigator.mediaDevices.getUserMedia(opts);
         } catch (e) {
-          if (opts === tries[tries.length - 1]) throw e;
+          if (opts === constraints[constraints.length - 1]) throw e;
         }
       }
     }
 
     async function start() {
-      // Aguarda a câmera frontal (facial) ser liberada antes de solicitar a traseira.
-      await new Promise((r) => setTimeout(r, 500));
-      if (!live) return;
       try {
         const stream = await getStream();
         if (!live) {
@@ -41,42 +46,60 @@ export default function QrScanner({ onScan }) {
           return;
         }
         streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play();
-        }
+        const video = videoRef.current;
+        if (!video) return;
+        video.srcObject = stream;
+        video.setAttribute("playsinline", "true");
+        await video.play().catch(() => {});
         setStatus("scanning");
+
         const canvas = canvasRef.current || document.createElement("canvas");
         const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        let lastScan = 0;
 
         const tick = () => {
           if (!live) return;
-          const video = videoRef.current;
-          if (video && video.readyState === video.HAVE_ENOUGH_DATA) {
-            const w = video.videoWidth;
-            const h = video.videoHeight;
-            if (w && h) {
-              canvas.width = w;
-              canvas.height = h;
-              ctx.drawImage(video, 0, 0, w, h);
-              try {
-                const imageData = ctx.getImageData(0, 0, w, h);
-                const code = jsQR(imageData.data, w, h, {
-                  inversionAttempts: "dontInvert",
-                });
-                if (code && code.data) {
-                  if (onScan) onScan(code.data);
-                  return;
-                }
-              } catch {}
-            }
-          }
           rafRef.current = requestAnimationFrame(tick);
+          const now = performance.now();
+          if (now - lastScan < 200) return; // throttle ~5x/seg
+          if (!video || video.readyState !== video.HAVE_ENOUGH_DATA) return;
+
+          const vw = video.videoWidth;
+          const vh = video.videoHeight;
+          if (!vw || !vh) return;
+
+          // Limita o canvas para o jsQR nao processar frames gigantes no mobile
+          const maxSide = 640;
+          const scale = Math.min(1, maxSide / Math.max(vw, vh));
+          const cw = Math.round(vw * scale);
+          const ch = Math.round(vh * scale);
+          canvas.width = cw;
+          canvas.height = ch;
+          ctx.drawImage(video, 0, 0, cw, ch);
+          try {
+            const imageData = ctx.getImageData(0, 0, cw, ch);
+            const code = jsQR(imageData.data, cw, ch, { inversionAttempts: "dontInvert" });
+            if (code && code.data) {
+              lastScan = now;
+              if (onScanRef.current) onScanRef.current(code.data);
+              return;
+            }
+          } catch {}
+          lastScan = now;
         };
         tick();
       } catch (e) {
+        if (!live) return;
         setStatus("error");
-        setError("Não foi possível acessar a câmera. Verifique as permissões do navegador.");
+        if (e && e.message === "unsupported") {
+          setError("Este navegador não suporta câmera. Acesse via HTTPS em um celular atualizado.");
+        } else if (e && (e.name === "NotAllowedError" || e.name === "PermissionDeniedError")) {
+          setError("Permissão de câmera negada. Autorize o acesso nas configurações do navegador.");
+        } else if (e && (e.name === "NotFoundError" || e.name === "DevicesNotFoundError")) {
+          setError("Nenhuma câmera encontrada neste dispositivo.");
+        } else {
+          setError("Não foi possível acessar a câmera. Verifique as permissões do navegador.");
+        }
       }
     }
     start();
