@@ -34,6 +34,7 @@ export default function PunchWizard() {
   const [result, setResult] = useState(null);
   const [now, setNow] = useState(new Date());
   const [todayRecords, setTodayRecords] = useState([]);
+  const [loadingToday, setLoadingToday] = useState(false);
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
@@ -98,6 +99,8 @@ export default function PunchWizard() {
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     setPhotoUrl(null);
     setResult(null);
+    setTodayRecords([]);
+    setLoadingToday(false);
     setStep("qr");
   }
 
@@ -107,15 +110,21 @@ export default function PunchWizard() {
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     setPhotoUrl(null);
     setResult(null);
+    // Reset do historico do dia ANTES de carregar o novo funcionario,
+    // evita calcular a proxima marcacao com dados do funcionario anterior.
+    setTodayRecords([]);
+    setLoadingToday(true);
     setStep("face");
     const today = new Date().toISOString().slice(0, 10);
     base44.entities.PunchRecord
-      .filter({ work_date: today })
+      .filter({ work_date: today, employee_id: emp.id })
       .then((recs) => {
-        const mine = recs.filter((r) => r.employee_id === emp.id);
-        setTodayRecords(mine);
+        setTodayRecords(recs);
       })
-      .catch(() => {});
+      .catch(() => {
+        setTodayRecords([]);
+      })
+      .finally(() => setLoadingToday(false));
   }
 
   function onCapture(blob) {
@@ -286,7 +295,14 @@ export default function PunchWizard() {
               </button>
             </div>
             {selectedEmployee && (
-              <div className="text-xs text-[hsl(0_0%_63.9%)]">Olá, <span className="text-white font-medium">{selectedEmployee.full_name}</span> · próxima marcação: <span className="text-indigo-400 font-medium">{meta.label}</span></div>
+              <div className="text-xs text-[hsl(0_0%_63.9%)]">
+                Olá, <span className="text-white font-medium">{selectedEmployee.full_name}</span> ·{" "}
+                {loadingToday ? (
+                  <span className="text-[hsl(0_0%_63.9%)]">verificando marcações de hoje…</span>
+                ) : (
+                  <>próxima marcação: <span className="text-indigo-400 font-medium">{meta.label}</span></>
+                )}
+              </div>
             )}
             <PunchCamera onCapture={onCapture} capturedUrl={photoUrl} />
             {photoBlob && (
@@ -314,7 +330,7 @@ export default function PunchWizard() {
       {/* Action */}
       <button
         onClick={handlePunch}
-        disabled={submitting || !coords || !photoBlob || !scanned || !selectedStore || !selectedEmployee}
+        disabled={submitting || loadingToday || !coords || !photoBlob || !scanned || !selectedStore || !selectedEmployee}
         className={`w-full flex items-center justify-center gap-2.5 py-4 rounded-2xl text-base font-semibold transition-all duration-200 text-white ${BTN_COLOR[meta.color]} disabled:opacity-40 disabled:cursor-not-allowed shadow-lg`}
       >
         {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : <meta.icon className="w-5 h-5" />}
