@@ -68,11 +68,10 @@ export default function PunchWizard() {
         setScanError("QR Code inválido.");
         return;
       }
-      const store = await base44.entities.Store.get(data.sid).catch(() => null);
-      if (!store) {
-        setScanError("Loja não encontrada para este QR Code.");
-        return;
-      }
+      // Usa os dados embutidos no QR (id + nome) para nao depender do RLS da loja.
+      const store = { id: data.sid, name: data.sn || "Loja" };
+      const full = await base44.entities.Store.get(data.sid).catch(() => null);
+      if (full) store.name = full.name;
       setSelectedStore(store);
       setScanned(true);
       setScanError("");
