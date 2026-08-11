@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import PunchCamera from "@/components/PunchCamera";
 import QrScanner from "@/components/QrScanner";
-import { nextPunchType, punchMeta, BTN_COLOR } from "@/lib/punchTypes";
+import { nextPunchType, punchMeta, BTN_COLOR, CHIP_COLOR } from "@/lib/punchTypes";
 
 const STEPS = [
   { key: "qr", label: "QR Code" },
@@ -17,6 +17,7 @@ const STEPS = [
 export default function PunchWizard() {
   const [step, setStep] = useState("qr");
   const [employees, setEmployees] = useState([]);
+  const [empStatus, setEmpStatus] = useState({});
   const [loadingEmps, setLoadingEmps] = useState(false);
   const [selectedStore, setSelectedStore] = useState(null);
   const [selectedEmployee, setSelectedEmployee] = useState(null);
@@ -80,8 +81,19 @@ export default function PunchWizard() {
       try {
         const emps = await base44.entities.Employee.filter({ status: "active" });
         setEmployees(emps);
+        // Carrega as marcacoes de hoje para mostrar o proximo passo de cada funcionario
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const todays = await base44.entities.PunchRecord.filter({ work_date: todayStr }).catch(() => []);
+        const map = {};
+        todays.forEach((r) => {
+          if (!r.employee_id) return;
+          if (!map[r.employee_id]) map[r.employee_id] = [];
+          map[r.employee_id].push(r);
+        });
+        setEmpStatus(map);
       } catch {
         setEmployees([]);
+        setEmpStatus({});
       }
       setLoadingEmps(false);
     } catch {
@@ -101,6 +113,7 @@ export default function PunchWizard() {
     setResult(null);
     setTodayRecords([]);
     setLoadingToday(false);
+    setEmpStatus({});
     setStep("qr");
   }
 
@@ -263,21 +276,28 @@ export default function PunchWizard() {
               <p className="text-sm text-[hsl(0_0%_63.9%)]">Nenhum funcionário cadastrado no sistema.</p>
             ) : (
               <div className="grid gap-2">
-                {employees.map((e) => (
-                  <button
-                    key={e.id}
-                    onClick={() => selectEmployee(e)}
-                    className="text-left flex items-center gap-3 rounded-xl border border-[hsl(0_0%_14.9%)] hover:border-indigo-500 hover:bg-indigo-500/5 active:scale-[0.98] px-4 py-3.5 min-h-[56px] transition-all"
-                  >
-                    <div className="w-9 h-9 rounded-full bg-gradient-to-br from-indigo-500/20 to-violet-500/10 flex items-center justify-center text-xs font-semibold text-indigo-300">
-                      {(e.full_name || "?").slice(0, 2).toUpperCase()}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-sm font-medium truncate">{e.full_name}</div>
-                      {e.role && <div className="text-xs text-[hsl(0_0%_63.9%)] truncate">{e.role}</div>}
-                    </div>
-                  </button>
-                ))}
+                {employees.map((e) => {
+                  const nxt = punchMeta(nextPunchType(empStatus[e.id] || []));
+                  const NextIcon = nxt.icon;
+                  return (
+                    <button
+                      key={e.id}
+                      onClick={() => selectEmployee(e)}
+                      className="text-left flex items-center gap-3 rounded-xl border border-[hsl(0_0%_14.9%)] hover:border-indigo-500 hover:bg-indigo-500/5 active:scale-[0.98] px-4 py-3.5 min-h-[56px] transition-all"
+                    >
+                      <div className="w-9 h-9 rounded-full bg-gradient-to-br from-indigo-500/20 to-violet-500/10 flex items-center justify-center text-xs font-semibold text-indigo-300">
+                        {(e.full_name || "?").slice(0, 2).toUpperCase()}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-medium truncate">{e.full_name}</div>
+                        {e.role && <div className="text-xs text-[hsl(0_0%_63.9%)] truncate">{e.role}</div>}
+                      </div>
+                      <span className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-lg shrink-0 ${CHIP_COLOR[nxt.color]}`}>
+                        <NextIcon className="w-3 h-3" /> {nxt.label}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
