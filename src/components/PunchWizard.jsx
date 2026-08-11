@@ -43,22 +43,49 @@ export default function PunchWizard() {
     return () => clearInterval(t);
   }, []);
 
+  function applyPosition(p) {
+    setCoords({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy });
+    setLocLoading(false);
+    setLocError(null);
+  }
+
+  function handleGeoError(err) {
+    // 1 = PERMISSION_DENIED, 2 = POSITION_UNAVAILABLE, 3 = TIMEOUT
+    const code = err && typeof err.code === "number" ? err.code : 0;
+    if (code === 1) {
+      setLocError("Permita o acesso à localização para registrar o ponto.");
+    } else {
+      // timeout ou sinal indisponível — não é problema de permissão
+      setLocError("Não foi possível obter sua localização. Tente novamente.");
+    }
+    setLocLoading(false);
+  }
+
+  function tryGetPosition(opts, onFail) {
+    navigator.geolocation.getCurrentPosition(applyPosition, onFail, opts);
+  }
+
   useEffect(() => {
     if (!navigator.geolocation) {
       setLocError("Geolocalização não suportada neste dispositivo.");
       setLocLoading(false);
       return;
     }
-    navigator.geolocation.getCurrentPosition(
-      (p) => {
-        setCoords({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy });
-        setLocLoading(false);
-      },
-      () => {
-        setLocError("Permita o acesso à localização para registrar o ponto.");
-        setLocLoading(false);
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
+    // Primeira tentativa: alta precisão. Se falhar por timeout/sinal, cai para
+    // baixa precisão (rede/wifi) que responde rápido mesmo em ambientes internos.
+    tryGetPosition(
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 },
+      (err) => {
+        if (err && err.code === 1) {
+          handleGeoError(err); // permissão negada de fato
+          return;
+        }
+        // Fallback de baixa precisão — mais rápido e tolerante a sinal fraco
+        tryGetPosition(
+          { enableHighAccuracy: false, timeout: 10000, maximumAge: 30000 },
+          (err2) => handleGeoError(err2)
+        );
+      }
     );
   }, []);
 
