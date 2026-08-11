@@ -18,6 +18,9 @@ import Onboarding from '@/pages/Onboarding';
 import Stores from '@/pages/Stores';
 import ManagerPanel from '@/pages/ManagerPanel';
 import AccessControl from '@/pages/AccessControl';
+import Vacations from '@/pages/Vacations';
+import Absences from '@/pages/Absences';
+import Payroll from '@/pages/Payroll';
 // Add page imports here
 
 const AuthenticatedApp = () => {
@@ -58,6 +61,9 @@ const AuthenticatedApp = () => {
         <Route path="/lojas" element={<Stores />} />
         <Route path="/painel-gerente" element={<ManagerPanel />} />
         <Route path="/acessos" element={<AccessControl />} />
+        <Route path="/ferias" element={<Vacations />} />
+        <Route path="/atestados" element={<Absences />} />
+        <Route path="/folha" element={<Payroll />} />
       </Route>
       <Route path="*" element={<PageNotFound />} />
     </Routes>

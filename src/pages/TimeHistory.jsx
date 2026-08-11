@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { MapPin, CheckCircle2, Search, Clock, Download, Loader2, X, User, Store, Pencil } from "lucide-react";
-import jsPDF from "jspdf";
+import { exportHistoryReport } from "@/lib/historyExport";
 import { useAuth } from "@/lib/AuthContext";
 import PunchEditDialog from "@/components/PunchEditDialog";
 import { punchMeta, isEntry, isExit, CHIP_COLOR } from "@/lib/punchTypes";
@@ -57,52 +57,7 @@ export default function TimeHistory() {
   function exportPDF() {
     setExporting(true);
     try {
-      const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
-      const pageW = doc.internal.pageSize.getWidth();
-      const pageH = doc.internal.pageSize.getHeight();
-      const margin = 14;
-      let y = margin;
-
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(16);
-      doc.text("VibePunch — Relatório de Ponto", margin, y);
-      y += 6;
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(9);
-      doc.setTextColor(110);
-      doc.text(`Gerado em ${new Date().toLocaleString("pt-BR")} · ${filtered.length} marcação(ões)`, margin, y);
-      doc.setTextColor(0);
-      y += 8;
-
-      groups.forEach(([date, recs]) => {
-        if (y > pageH - 24) { doc.addPage(); y = margin; }
-        doc.setFillColor(240, 240, 240);
-        doc.rect(margin, y, pageW - margin * 2, 7, "F");
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(10);
-        doc.text(new Date(date + "T00:00").toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }), margin + 2, y + 5);
-        y += 9;
-
-        recs.forEach((r) => {
-          if (y > pageH - 14) { doc.addPage(); y = margin; }
-          doc.setFont("helvetica", "normal");
-          doc.setFontSize(9);
-          const tipo = punchMeta(r.punch_type).label;
-          const hora = new Date(r.timestamp).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-          const local = r.latitude ? `${r.latitude.toFixed(4)}, ${r.longitude.toFixed(4)}` : "—";
-          const nome = (r.employee_name || "—").slice(0, 22);
-          const loja = (r.store_name || "—").slice(0, 20);
-          doc.text(tipo, margin, y);
-          doc.text(hora, margin + 24, y);
-          doc.text(nome, margin + 42, y);
-          doc.text(loja, margin + 96, y);
-          doc.text(local, margin + 132, y);
-          y += 5.5;
-        });
-        y += 3;
-      });
-
-      doc.save(`historico-ponto-${new Date().toISOString().slice(0, 10)}.pdf`);
+      exportHistoryReport({ records: filtered });
     } catch {}
     setExporting(false);
   }

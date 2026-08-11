@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Outlet, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { Clock, LayoutDashboard, History, Hourglass, FileCheck, CalendarDays, Users, Building2, Menu, X, ShieldCheck, KeyRound } from "lucide-react";
+import { Clock, LayoutDashboard, History, Hourglass, FileCheck, CalendarDays, Users, Building2, Menu, X, ShieldCheck, KeyRound, Plane, Stethoscope, Wallet } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 
 const navItems = [
@@ -11,6 +11,9 @@ const navItems = [
   { to: "/historico", label: "Histórico", icon: History, managerOnly: true },
   { to: "/banco-horas", label: "Banco de Horas", icon: Hourglass, managerOnly: true },
   { to: "/ajustes", label: "Ajustes", icon: FileCheck, managerOnly: true },
+  { to: "/ferias", label: "Férias", icon: Plane, managerOnly: true },
+  { to: "/atestados", label: "Atestados", icon: Stethoscope, managerOnly: true },
+  { to: "/folha", label: "Folha & Custos", icon: Wallet, managerOnly: true },
   { to: "/escalas", label: "Escalas", icon: CalendarDays, managerOnly: true },
   { to: "/funcionarios", label: "Funcionários", icon: Users, managerOnly: true },
   { to: "/lojas", label: "Lojas", icon: Building2, managerOnly: true },
