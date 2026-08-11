@@ -81,7 +81,9 @@ export default function Payroll() {
     };
   }), [employees, monthPunches, stores]);
 
-  const activeRows = rows.filter((r) => r.status !== "terminated");
+  const activeRows = rows
+    .filter((r) => r.status !== "terminated")
+    .sort((a, b) => (a.name || "").localeCompare(b.name || "", "pt-BR"));
   const totalPayroll = activeRows.reduce((s, r) => s + r.total, 0);
   const totalOvertimeCost = activeRows.reduce((s, r) => s + r.overtimeValue, 0);
   const totalExtraHours = activeRows.reduce((s, r) => s + r.overtimeHours, 0);
