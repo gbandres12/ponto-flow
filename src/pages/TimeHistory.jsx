@@ -53,6 +53,7 @@ export default function TimeHistory() {
   }
 
   useEffect(() => {
+    if (user && !canEdit) { setLoading(false); return; }
     (async () => {
       try {
         const [recs, sts] = await Promise.all([
@@ -64,7 +65,7 @@ export default function TimeHistory() {
       } catch {}
       setLoading(false);
     })();
-  }, []);
+  }, [user, canEdit]);
 
   const storeList = stores;
 
@@ -102,6 +103,9 @@ export default function TimeHistory() {
     } catch {}
     setExporting(false);
   }
+
+  // Funcionários comuns (apenas bater ponto) não veem histórico nem fotos
+  if (user && !canEdit) return null;
 
   return (
     <div className="space-y-6">
