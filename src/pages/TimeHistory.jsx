@@ -1,14 +1,32 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
-import { MapPin, CheckCircle2, Search, Clock, Download, Loader2, X, User, Store, Pencil, Trash2 } from "lucide-react";
+import { MapPin, CheckCircle2, Search, Clock, Download, Loader2, X, User, Store, Pencil, Trash2, UserX, CalendarOff } from "lucide-react";
 import { exportHistoryReport } from "@/lib/historyExport";
 import { useAuth } from "@/lib/AuthContext";
 import PunchEditDialog from "@/components/PunchEditDialog";
+import MissingPunches from "@/components/MissingPunches";
 import { punchMeta, isEntry, isExit, CHIP_COLOR } from "@/lib/punchTypes";
 import { Image } from "@/components/ui/image";
 
+function todayStr() { return new Date().toISOString().slice(0, 10); }
+function monthStr() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
+
+function computeRange(period, periodDate) {
+  if (period === "day") return { start: periodDate, end: periodDate };
+  if (period === "week") {
+    const d = new Date(periodDate + "T00:00");
+    const dow = (d.getDay() + 6) % 7; // segunda-feira = 0
+    const start = new Date(d); start.setDate(d.getDate() - dow);
+    const end = new Date(start); end.setDate(start.getDate() + 6);
+    return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
+  }
+  const [y, m] = periodDate.split("-").map(Number);
+  return { start: `${y}-${String(m).padStart(2, "0")}-01`, end: new Date(y, m, 0).toISOString().slice(0, 10) };
+}
+
 export default function TimeHistory() {
   const [records, setRecords] = useState([]);
+  const [stores, setStores] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
@@ -17,6 +35,10 @@ export default function TimeHistory() {
   const [photoView, setPhotoView] = useState(null);
   const [editing, setEditing] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+  const [view, setView] = useState("records");
+  const [period, setPeriod] = useState("day");
+  const [periodDate, setPeriodDate] = useState(todayStr());
+  const [missingDate, setMissingDate] = useState(todayStr());
   const { user } = useAuth();
   const canEdit = user?.role === "admin" || user?.data?.account_type === "manager";
 
@@ -33,18 +55,26 @@ export default function TimeHistory() {
   useEffect(() => {
     (async () => {
       try {
-        const recs = await base44.entities.PunchRecord.list("-timestamp", 100);
+        const [recs, sts] = await Promise.all([
+          base44.entities.PunchRecord.list("-timestamp", 2000),
+          base44.entities.Store.list("name"),
+        ]);
         setRecords(recs);
+        setStores(sts);
       } catch {}
       setLoading(false);
     })();
   }, []);
 
-  const stores = Array.from(new Set(records.map((r) => r.store_name).filter(Boolean)));
+  const storeList = stores;
+
+  const range = useMemo(() => computeRange(period, periodDate), [period, periodDate]);
 
   const filtered = records.filter((r) => {
+    const wd = r.work_date || (r.timestamp || "").slice(0, 10);
+    if (!wd || wd < range.start || wd > range.end) return false;
     if (filter !== "all" && (filter === "in" ? !isEntry(r.punch_type) : !isExit(r.punch_type))) return false;
-    if (storeFilter !== "all" && r.store_name !== storeFilter) return false;
+    if (storeFilter !== "all" && r.store_id !== storeFilter) return false;
     if (search) {
       const d = new Date(r.timestamp).toLocaleString("pt-BR");
       const hay = `${d} ${r.employee_name || ""} ${r.store_name || ""}`.toLowerCase();
@@ -77,69 +107,153 @@ export default function TimeHistory() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-display font-semibold tracking-tight">Histórico</h1>
-        <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">Todas as marcações de ponto.</p>
+        <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">Todas as marcações de ponto e controle de faltas.</p>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[hsl(0_0%_63.9%)]" />
+      {/* Aba de visualização */}
+      <div className="flex gap-2">
+        {[
+          { k: "records", label: "Marcações", icon: Clock },
+          { k: "missing", label: "Faltas e Omissões", icon: UserX },
+        ].map((t) => {
+          const Icon = t.icon;
+          return (
+            <button
+              key={t.k}
+              onClick={() => setView(t.k)}
+              className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${view === t.k ? "bg-indigo-500 text-white" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white"}`}
+            >
+              <Icon className="w-4 h-4" /> {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {view === "records" && (
+        <>
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[hsl(0_0%_63.9%)]" />
+              <input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar por data ou nome..."
+                className="w-full pl-9 pr-4 py-2.5 rounded-xl bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-sm placeholder:text-[hsl(0_0%_45%)] focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {["all", "in", "out"].map((f) => (
+                <button
+                  key={f}
+                  onClick={() => setFilter(f)}
+                  className={`px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                    filter === f ? "bg-indigo-500 text-white" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white"
+                  }`}
+                >
+                  {f === "all" ? "Todos" : f === "in" ? "Entradas" : "Saídas"}
+                </button>
+              ))}
+              <button
+                onClick={exportPDF}
+                disabled={exporting || groups.length === 0}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 text-white text-sm font-medium hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors ml-auto"
+              >
+                {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                Exportar PDF
+              </button>
+            </div>
+          </div>
+
+          {/* Filtro de período */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-[hsl(0_0%_63.9%)] flex items-center gap-1.5"><CalendarOff className="w-3.5 h-3.5" /> Período:</span>
+            {[
+              { k: "day", label: "Dia" },
+              { k: "week", label: "Semana" },
+              { k: "month", label: "Mês" },
+            ].map((p) => (
+              <button
+                key={p.k}
+                onClick={() => { setPeriod(p.k); setPeriodDate(p.k === "month" ? monthStr() : todayStr()); }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${period === p.k ? "bg-indigo-500 text-white" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white"}`}
+              >
+                {p.label}
+              </button>
+            ))}
+            <input
+              type={period === "month" ? "month" : "date"}
+              value={periodDate}
+              onChange={(e) => setPeriodDate(e.target.value)}
+              className="px-3 py-1.5 rounded-lg bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-xs text-white focus:outline-none focus:border-indigo-500"
+            />
+            <span className="text-[11px] text-[hsl(0_0%_63.9%)]">
+              {range.start === range.end ? range.start : `${range.start} a ${range.end}`}
+            </span>
+          </div>
+
+          {storeList.length > 0 && (
+            <div className="flex flex-wrap gap-2 items-center">
+              <span className="text-xs text-[hsl(0_0%_63.9%)] flex items-center gap-1.5"><Store className="w-3.5 h-3.5" /> Loja:</span>
+              <button
+                onClick={() => setStoreFilter("all")}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${storeFilter === "all" ? "bg-indigo-500 text-white" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white"}`}
+              >
+                Todas
+              </button>
+              {storeList.map((s) => (
+                <button
+                  key={s.id}
+                  onClick={() => setStoreFilter(s.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${storeFilter === s.id ? "bg-indigo-500 text-white" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white"}`}
+                >
+                  {s.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {view === "missing" && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-[hsl(0_0%_63.9%)] flex items-center gap-1.5"><CalendarOff className="w-3.5 h-3.5" /> Dia:</span>
           <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por data ou nome..."
-            className="w-full pl-9 pr-4 py-2.5 rounded-xl bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-sm placeholder:text-[hsl(0_0%_45%)] focus:outline-none focus:border-indigo-500"
+            type="date"
+            value={missingDate}
+            onChange={(e) => setMissingDate(e.target.value)}
+            className="px-3 py-1.5 rounded-lg bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-xs text-white focus:outline-none focus:border-indigo-500"
           />
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {["all", "in", "out"].map((f) => (
-            <button
-              key={f}
-              onClick={() => setFilter(f)}
-              className={`px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                filter === f ? "bg-indigo-500 text-white" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white"
-              }`}
-            >
-              {f === "all" ? "Todos" : f === "in" ? "Entradas" : "Saídas"}
-            </button>
-          ))}
-          <button
-            onClick={exportPDF}
-            disabled={exporting || groups.length === 0}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 text-white text-sm font-medium hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors ml-auto"
-          >
-            {exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-            Exportar PDF
-          </button>
-        </div>
-      </div>
-
-      {stores.length > 0 && (
-        <div className="flex flex-wrap gap-2 items-center">
-          <span className="text-xs text-[hsl(0_0%_63.9%)] flex items-center gap-1.5"><Store className="w-3.5 h-3.5" /> Loja:</span>
-          <button
-            onClick={() => setStoreFilter("all")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${storeFilter === "all" ? "bg-indigo-500 text-white" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white"}`}
-          >
-            Todas
-          </button>
-          {stores.map((s) => (
-            <button
-              key={s}
-              onClick={() => setStoreFilter(s)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${storeFilter === s ? "bg-indigo-500 text-white" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white"}`}
-            >
-              {s}
-            </button>
-          ))}
+          {storeList.length > 0 && (
+            <>
+              <span className="text-xs text-[hsl(0_0%_63.9%)] flex items-center gap-1.5 ml-2"><Store className="w-3.5 h-3.5" /> Loja:</span>
+              <button
+                onClick={() => setStoreFilter("all")}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${storeFilter === "all" ? "bg-indigo-500 text-white" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white"}`}
+              >
+                Todas
+              </button>
+              {storeList.map((s) => (
+                <button
+                  key={s.id}
+                  onClick={() => setStoreFilter(s.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${storeFilter === s.id ? "bg-indigo-500 text-white" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white"}`}
+                >
+                  {s.name}
+                </button>
+              ))}
+            </>
+          )}
         </div>
       )}
 
-      {loading ? (
+      {view === "missing" ? (
+        <MissingPunches date={missingDate} storeFilter={storeFilter} stores={storeList} />
+      ) : loading ? (
         <div className="text-sm text-[hsl(0_0%_63.9%)]">Carregando...</div>
       ) : groups.length === 0 ? (
         <div className="text-center py-16 text-[hsl(0_0%_63.9%)]">
           <Clock className="w-10 h-10 mx-auto mb-3 opacity-40" />
-          <p className="text-sm">Nenhuma marcação encontrada.</p>
+          <p className="text-sm">Nenhuma marcação no período selecionado.</p>
         </div>
       ) : (
         <div className="space-y-6">
