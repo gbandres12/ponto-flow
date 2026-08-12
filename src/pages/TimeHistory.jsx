@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { MapPin, CheckCircle2, Search, Clock, Download, Loader2, X, User, Store, Pencil } from "lucide-react";
+import { MapPin, CheckCircle2, Search, Clock, Download, Loader2, X, User, Store, Pencil, Trash2 } from "lucide-react";
 import { exportHistoryReport } from "@/lib/historyExport";
 import { useAuth } from "@/lib/AuthContext";
 import PunchEditDialog from "@/components/PunchEditDialog";
@@ -16,8 +16,19 @@ export default function TimeHistory() {
   const [exporting, setExporting] = useState(false);
   const [photoView, setPhotoView] = useState(null);
   const [editing, setEditing] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
   const { user } = useAuth();
   const canEdit = user?.role === "admin" || user?.data?.account_type === "manager";
+
+  async function handleDelete(id) {
+    try {
+      await base44.entities.PunchRecord.delete(id);
+      setRecords((prev) => prev.filter((r) => r.id !== id));
+      setDeletingId(null);
+    } catch {
+      setDeletingId(null);
+    }
+  }
 
   useEffect(() => {
     (async () => {
@@ -139,7 +150,7 @@ export default function TimeHistory() {
               </div>
               <div className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] divide-y divide-[hsl(0_0%_10%)] overflow-hidden">
                 {recs.map((r) => (
-                  <div key={r.id} className="flex items-center gap-4 p-4 hover:bg-[hsl(0_0%_10%)] transition-colors">
+                  <div key={r.id} className="flex flex-wrap items-center gap-3 sm:gap-4 p-4 hover:bg-[hsl(0_0%_10%)] transition-colors">
                     {r.photo_url ? (
                       <button onClick={() => setPhotoView(r)} className="w-12 h-12 rounded-xl overflow-hidden border border-[hsl(0_0%_14.9%)] shrink-0 hover:border-indigo-500 transition-colors">
                         <Image src={r.photo_url} alt="Foto facial" className="w-full h-full" fittingType="fill" />
@@ -170,13 +181,18 @@ export default function TimeHistory() {
                         <MapPin className="w-3 h-3" /> {r.latitude?.toFixed(4)}, {r.longitude?.toFixed(4)} {r.location_accuracy ? `· ±${Math.round(r.location_accuracy)}m` : ""}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
                       <div className="text-right">
                         <div className="text-sm font-medium tabular-nums">{new Date(r.timestamp).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</div>
                       </div>
                       {canEdit && (
                         <button onClick={() => setEditing(r)} title="Editar horário" className="w-9 h-9 rounded-lg bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500/20 flex items-center justify-center transition-colors">
                           <Pencil className="w-4 h-4" />
+                        </button>
+                      )}
+                      {canEdit && (
+                        <button onClick={() => setDeletingId(r.id)} title="Excluir registro" className="w-9 h-9 rounded-lg bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 flex items-center justify-center transition-colors">
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       )}
                     </div>
@@ -220,6 +236,30 @@ export default function TimeHistory() {
           onClose={() => setEditing(null)}
           onSaved={(upd) => setRecords((prev) => prev.map((r) => (r.id === upd.id ? upd : r)))}
         />
+      )}
+
+      {deletingId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm" onClick={() => setDeletingId(null)}>
+          <div className="relative max-w-sm w-full rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_5%)] p-5" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/15 flex items-center justify-center">
+                <Trash2 className="w-5 h-5 text-rose-400" />
+              </div>
+              <div>
+                <div className="text-sm font-medium">Excluir registro de ponto?</div>
+                <div className="text-xs text-[hsl(0_0%_63.9%)] mt-0.5">Esta ação não pode ser desfeita.</div>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <button onClick={() => setDeletingId(null)} className="flex-1 px-4 py-2.5 rounded-xl bg-[hsl(0_0%_10%)] border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_14.9%)] transition-colors min-h-[44px]">
+                Cancelar
+              </button>
+              <button onClick={() => handleDelete(deletingId)} className="flex-1 px-4 py-2.5 rounded-xl bg-rose-500 text-white text-sm font-medium hover:bg-rose-400 transition-colors min-h-[44px]">
+                Excluir
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
