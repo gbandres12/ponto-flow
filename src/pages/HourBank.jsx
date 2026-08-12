@@ -1,166 +1,345 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
-import { Hourglass, TrendingUp, TrendingDown, Calendar, Store } from "lucide-react";
-// calculo de horas com as 4 marcacoes do dia (entrada, almoco ida/volta, saida), por loja
+import { useAuth } from "@/lib/AuthContext";
+import {
+  Hourglass, TrendingUp, TrendingDown, Store, ArrowLeft, Loader2,
+  Download, Pencil, UserX, Plane, FileText, ClipboardCheck, CalendarOff, Check, Lock,
+} from "lucide-react";
+import { computeEmployeeDays, periodRange, DAY_STATUS } from "@/lib/hourBankCalc";
+import { exportFrequencySheet } from "@/lib/timesheetExport";
+import DayJustifyDialog from "@/components/DayJustifyDialog";
 
-function calcHours(records) {
-  const byKey = {};
-  const keyFor = (store, date) => `${store || "—"}||${date}`;
-  // Primeiro os tipos novos (preferencia), entry = mais cedo, exit = mais tarde
-  records.forEach((r) => {
-    const d = r.work_date || r.timestamp.slice(0, 10);
-    const store = r.store_name || "—";
-    const k = keyFor(store, d);
-    if (!byKey[k]) byKey[k] = { store, date: d, entry: null, lunch_out: null, lunch_in: null, exit: null };
-    const t = new Date(r.timestamp);
-    const pt = r.punch_type;
-    if (pt === "entry" && (!byKey[k].entry || t < byKey[k].entry)) byKey[k].entry = t;
-    else if (pt === "lunch_out" && (!byKey[k].lunch_out || t < byKey[k].lunch_out)) byKey[k].lunch_out = t;
-    else if (pt === "lunch_in" && (!byKey[k].lunch_in || t < byKey[k].lunch_in)) byKey[k].lunch_in = t;
-    else if (pt === "exit" && (!byKey[k].exit || t > byKey[k].exit)) byKey[k].exit = t;
-  });
-  // Legado in/out so preenche se faltar o tipo novo correspondente
-  records.forEach((r) => {
-    const d = r.work_date || r.timestamp.slice(0, 10);
-    const store = r.store_name || "—";
-    const k = keyFor(store, d);
-    const t = new Date(r.timestamp);
-    const pt = r.punch_type;
-    if (pt === "in" && !byKey[k].entry) byKey[k].entry = t;
-    else if (pt === "out" && !byKey[k].exit) byKey[k].exit = t;
-  });
-  const daily = Object.values(byKey)
-    .filter((v) => v.entry)
-    .map((v) => {
-      const now = new Date();
-      let hours = 0;
-      if (v.lunch_out && v.lunch_in && v.exit) {
-        hours = (v.lunch_out - v.entry) / 3600000 + (v.exit - v.lunch_in) / 3600000;
-      } else if (v.lunch_out && v.lunch_in) {
-        const morning = (v.lunch_out - v.entry) / 3600000;
-        const afternoon = ((v.exit || now) - v.lunch_in) / 3600000;
-        hours = morning + Math.max(0, afternoon);
-      } else if (v.exit) {
-        hours = (v.exit - v.entry) / 3600000;
-      } else {
-        hours = (now - v.entry) / 3600000;
-      }
-      return { store: v.store, date: v.date, hours: Math.max(0, hours) };
-    })
-    .sort((a, b) => a.date.localeCompare(b.date));
-  return daily;
+function todayStr() { return new Date().toISOString().slice(0, 10); }
+function monthStr() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
+function monthLabel(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
 }
 
+const STATUS_CHIP = {
+  folga: "bg-slate-500/10 text-slate-400 border-slate-500/20",
+  ferias: "bg-indigo-500/10 text-indigo-400 border-indigo-500/20",
+  atestado: "bg-amber-500/10 text-amber-400 border-amber-500/20",
+  justificado: "bg-sky-500/10 text-sky-400 border-sky-500/20",
+  ajustado: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
+  trabalhado: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
+  falta: "bg-rose-500/10 text-rose-400 border-rose-500/20",
+};
+const STATUS_ICON = {
+  folga: CalendarOff, ferias: Plane, atestado: FileText,
+  justificado: ClipboardCheck, trabalhado: Check, ajustado: Pencil, falta: UserX,
+};
+const STATUS_LABEL = {
+  folga: "Folga", ferias: "Férias", atestado: "Atestado",
+  justificado: "Justificado", trabalhado: "Trabalhado", ajustado: "Ajustado", falta: "Falta",
+};
+
 export default function HourBank() {
-  const [daily, setDaily] = useState([]);
+  const { user } = useAuth();
+  const canEdit = user?.role === "admin" || user?.data?.account_type === "manager";
+
   const [loading, setLoading] = useState(true);
+  const [employees, setEmployees] = useState([]);
+  const [stores, setStores] = useState([]);
+  const [punches, setPunches] = useState([]);
+  const [absences, setAbsences] = useState([]);
+  const [vacations, setVacations] = useState([]);
+  const [adjustments, setAdjustments] = useState([]);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const recs = await base44.entities.PunchRecord.list("timestamp", 200);
-        setDaily(calcHours(recs));
-      } catch {}
-      setLoading(false);
-    })();
-  }, []);
+  const [period, setPeriod] = useState("month");
+  const [periodDate, setPeriodDate] = useState(monthStr());
+  const [storeFilter, setStoreFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [selectedId, setSelectedId] = useState(null);
+  const [justify, setJustify] = useState(null); // { employee, date, existing }
 
-  const expectedDaily = 8;
-  const totalBalance = daily.reduce((sum, d) => sum + (d.hours - expectedDaily), 0);
-  const totalWorked = daily.reduce((sum, d) => sum + d.hours, 0);
+  const today = new Date();
 
-  const storeNames = Array.from(new Set(daily.map((d) => d.store)));
-  const byStore = storeNames.map((store) => {
-    const items = daily.filter((d) => d.store === store);
-    const worked = items.reduce((s, d) => s + d.hours, 0);
-    const balance = items.reduce((s, d) => s + (d.hours - expectedDaily), 0);
-    return { store, items, worked, balance, days: items.length };
-  });
+  async function loadAll() {
+    setLoading(true);
+    try {
+      const [emps, sts, recs, abs, vac, adj] = await Promise.all([
+        base44.entities.Employee.list("-created_date", 500),
+        base44.entities.Store.list("name"),
+        base44.entities.PunchRecord.list("-timestamp", 3000),
+        base44.entities.Absence.list("-created_date", 1000).catch(() => []),
+        base44.entities.Vacation.list("-created_date", 1000).catch(() => []),
+        base44.entities.DayAdjustment.list("-created_date", 2000).catch(() => []),
+      ]);
+      setEmployees(emps);
+      setStores(sts);
+      setPunches(recs);
+      setAbsences(abs);
+      setVacations(vac);
+      setAdjustments(adj);
+    } catch {}
+    setLoading(false);
+  }
 
+  useEffect(() => { loadAll(); }, []);
+
+  const range = useMemo(() => periodRange(period, periodDate), [period, periodDate]);
+
+  const summaries = useMemo(() => {
+    return employees
+      .filter((e) => e.status !== "terminated")
+      .map((emp) => {
+        const res = computeEmployeeDays({
+          employee: emp, punches, absences, vacations, adjustments,
+          start: range.start, end: range.end, today,
+        });
+        const store = stores.find((s) => s.id === emp.store_id);
+        return { emp, store, ...res };
+      });
+  }, [employees, punches, absences, vacations, adjustments, stores, range]);
+
+  const filtered = summaries
+    .filter((s) => storeFilter === "all" || s.emp.store_id === storeFilter)
+    .filter((s) => !search || (s.emp.full_name || "").toLowerCase().includes(search.toLowerCase()))
+    .sort((a, b) => (a.emp.full_name || "").localeCompare(b.emp.full_name || "", "pt-BR"));
+
+  const selected = summaries.find((s) => s.emp.id === selectedId) || null;
+
+  function onJustifySaved(saved) {
+    setAdjustments((prev) => {
+      if (!saved) {
+        const was = justify?.existing;
+        return was ? prev.filter((a) => a.id !== was.id) : prev;
+      }
+      const idx = prev.findIndex((a) => a.id === saved.id);
+      if (idx >= 0) { const next = [...prev]; next[idx] = saved; return next; }
+      return [saved, ...prev];
+    });
+    setJustify(null);
+  }
+
+  function handleExport(s) {
+    const [y, m] = periodDate.split("-").map(Number);
+    exportFrequencySheet({ employee: s.emp, store: s.store, year: y, month: m - 1, punches: punches.filter((p) => p.employee_id === s.emp.id) });
+  }
+
+  // -------- Detalhe do funcionário --------
+  if (selected) {
+    const days = [...selected.days].reverse();
+    return (
+      <div className="space-y-6">
+        <button onClick={() => setSelectedId(null)} className="flex items-center gap-1.5 text-sm text-[hsl(0_0%_63.9%)] hover:text-white transition-colors">
+          <ArrowLeft className="w-4 h-4" /> Voltar à lista
+        </button>
+
+        <div className="flex items-start justify-between gap-4 flex-wrap">
+          <div>
+            <h1 className="text-2xl font-display font-semibold tracking-tight">{selected.emp.full_name}</h1>
+            <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">{selected.emp.role || "—"} · {selected.store?.name || "—"}</p>
+            <p className="text-xs text-[hsl(0_0%_45%)] mt-0.5">{period === "month" ? monthLabel(periodDate) : `${range.start} a ${range.end}`}</p>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="text-right">
+              <div className={`text-3xl font-display font-semibold tabular-nums ${selected.balance >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                {selected.balance >= 0 ? "+" : ""}{selected.balance.toFixed(1)}h
+              </div>
+              <div className="text-xs text-[hsl(0_0%_63.9%)]">Saldo do período</div>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <MiniStat label="Dias trabalhados" value={selected.workedDays} accent="emerald" />
+          <MiniStat label="Faltas (a justificar)" value={selected.faltas} accent={selected.faltas > 0 ? "rose" : "slate"} />
+          <MiniStat label="Dias justificados" value={selected.justificados} accent="sky" />
+          <MiniStat label="Saldo" value={`${selected.balance >= 0 ? "+" : ""}${selected.balance.toFixed(1)}h`} accent={selected.balance >= 0 ? "emerald" : "rose"} />
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          {period === "month" && (
+            <button
+              onClick={() => handleExport(selected)}
+              disabled={selected.faltas > 0}
+              title={selected.faltas > 0 ? "Justifique todas as faltas antes de exportar o extrato" : "Exportar extrato de horas em PDF"}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 text-white text-sm font-medium hover:bg-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed transition-colors min-h-[44px]"
+            >
+              <Download className="w-4 h-4" /> Extrato (PDF)
+            </button>
+          )}
+          {selected.faltas > 0 && (
+            <span className="flex items-center gap-1.5 text-xs text-amber-400">
+              <Lock className="w-3.5 h-3.5" /> Justifique as {selected.faltas} falta(s) para liberar o extrato
+            </span>
+          )}
+        </div>
+
+        <div className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] divide-y divide-[hsl(0_0%_10%)] overflow-hidden">
+          {days.length === 0 ? (
+            <div className="p-8 text-center text-sm text-[hsl(0_0%_63.9%)]">Nenhum dia no período.</div>
+          ) : days.map((d) => {
+            const Icon = STATUS_ICON[d.status];
+            const dateObj = new Date(d.date + "T00:00");
+            const existing = adjustments.find((a) => a.employee_id === selected.emp.id && a.date === d.date);
+            return (
+              <div key={d.date} className="flex flex-wrap items-center gap-3 p-4 hover:bg-[hsl(0_0%_10%)] transition-colors">
+                <div className="w-10 h-10 rounded-xl bg-[hsl(0_0%_10%)] flex items-center justify-center shrink-0">
+                  <Icon className="w-4 h-4 text-[hsl(0_0%_63.9%)]" />
+                </div>
+                <div className="flex-1 min-w-[140px]">
+                  <div className="text-sm font-medium">{dateObj.toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" })}</div>
+                  {d.note && <div className="text-xs text-[hsl(0_0%_63.9%)] truncate max-w-[260px]">{d.note}</div>}
+                </div>
+                <span className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-lg border shrink-0 ${STATUS_CHIP[d.status]}`}>
+                  {STATUS_LABEL[d.status]}
+                </span>
+                <div className="text-right shrink-0 w-20">
+                  {d.status === "trabalhado" || d.status === "ajustado" ? (
+                    <>
+                      <div className="text-sm font-medium tabular-nums">{d.hours.toFixed(1)}h</div>
+                      <div className={`text-[11px] tabular-nums ${d.balance >= 0 ? "text-emerald-400" : "text-rose-400"}`}>{d.balance >= 0 ? "+" : ""}{d.balance.toFixed(1)}h</div>
+                    </>
+                  ) : d.status === "falta" ? (
+                    <div className="text-sm font-medium tabular-nums text-rose-400">{d.balance.toFixed(1)}h</div>
+                  ) : (
+                    <div className="text-xs text-[hsl(0_0%_45%)]">—</div>
+                  )}
+                </div>
+                {canEdit && (
+                  <button
+                    onClick={() => setJustify({ employee: selected.emp, date: d.date, existing: existing || null })}
+                    title="Ajustar / justificar dia"
+                    className="w-9 h-9 rounded-lg bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500/20 flex items-center justify-center transition-colors shrink-0"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {justify && (
+          <DayJustifyDialog
+            employee={justify.employee}
+            store={selected.store}
+            date={justify.date}
+            existing={justify.existing}
+            onClose={() => setJustify(null)}
+            onSaved={onJustifySaved}
+          />
+        )}
+      </div>
+    );
+  }
+
+  // -------- Lista de funcionários --------
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-display font-semibold tracking-tight">Banco de Horas</h1>
-        <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">Saldo de horas trabalhadas vs. jornada esperada (8h/dia), por loja.</p>
+        <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">Saldo de horas por funcionário, considerando faltas, férias e atestados.</p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-5">
-          <div className="text-xs text-[hsl(0_0%_63.9%)] uppercase tracking-wider mb-2">Saldo total</div>
-          <div className={`text-3xl font-display font-semibold tabular-nums ${totalBalance >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
-            {totalBalance >= 0 ? "+" : ""}{totalBalance.toFixed(1)}h
-          </div>
-          <div className="flex items-center gap-1 text-xs mt-1">
-            {totalBalance >= 0 ? <TrendingUp className="w-3.5 h-3.5 text-emerald-400" /> : <TrendingDown className="w-3.5 h-3.5 text-rose-400" />}
-            <span className={totalBalance >= 0 ? "text-emerald-400" : "text-rose-400"}>
-              {totalBalance >= 0 ? "Positivo" : "Negativo"}
-            </span>
-          </div>
-        </div>
-        <div className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-5">
-          <div className="text-xs text-[hsl(0_0%_63.9%)] uppercase tracking-wider mb-2">Total trabalhado</div>
-          <div className="text-3xl font-display font-semibold tabular-nums">{totalWorked.toFixed(1)}h</div>
-          <div className="text-xs text-[hsl(0_0%_63.9%)] mt-1">acumulado no período</div>
-        </div>
-        <div className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-5">
-          <div className="text-xs text-[hsl(0_0%_63.9%)] uppercase tracking-wider mb-2">Dias registrados</div>
-          <div className="text-3xl font-display font-semibold tabular-nums">{daily.length}</div>
-          <div className="text-xs text-[hsl(0_0%_63.9%)] mt-1">{storeNames.length} loja(s) com marcações</div>
-        </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {[
+          { k: "month", label: "Mês" },
+          { k: "week", label: "Semana" },
+        ].map((p) => (
+          <button
+            key={p.k}
+            onClick={() => { setPeriod(p.k); setPeriodDate(p.k === "month" ? monthStr() : todayStr()); }}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${period === p.k ? "bg-indigo-500 text-white" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white"}`}
+          >
+            {p.label}
+          </button>
+        ))}
+        <input
+          type={period === "month" ? "month" : "date"}
+          value={periodDate}
+          onChange={(e) => setPeriodDate(e.target.value)}
+          className="px-3 py-1.5 rounded-lg bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-xs focus:outline-none focus:border-indigo-500"
+        />
+        <span className="text-[11px] text-[hsl(0_0%_63.9%)]">{period === "month" ? monthLabel(periodDate) : `${range.start} a ${range.end}`}</span>
       </div>
 
-      {/* Daily breakdown por loja */}
+      <div className="flex flex-col sm:flex-row gap-3">
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Buscar funcionário..."
+          className="flex-1 px-4 py-2.5 rounded-xl bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-sm placeholder:text-[hsl(0_0%_45%)] focus:outline-none focus:border-indigo-500"
+        />
+        {stores.length > 0 && (
+          <select
+            value={storeFilter}
+            onChange={(e) => setStoreFilter(e.target.value)}
+            className="px-3 py-2.5 rounded-xl bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-sm focus:outline-none focus:border-indigo-500"
+          >
+            <option value="all">Todas as lojas</option>
+            {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        )}
+      </div>
+
       {loading ? (
-        <div className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-5 text-sm text-[hsl(0_0%_63.9%)]">Carregando...</div>
-      ) : daily.length === 0 ? (
+        <div className="flex items-center gap-2 text-sm text-[hsl(0_0%_63.9%)]"><Loader2 className="w-4 h-4 animate-spin" /> Carregando...</div>
+      ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-8 text-center text-[hsl(0_0%_63.9%)]">
           <Hourglass className="w-10 h-10 mx-auto mb-3 opacity-40" />
-          <p className="text-sm">Sem dados de horas ainda.</p>
+          <p className="text-sm">Nenhum funcionário no período.</p>
         </div>
       ) : (
-        <div className="space-y-6">
-          {byStore.map(({ store, items, worked, balance, days }) => (
-            <div key={store} className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] overflow-hidden">
-              <div className="flex items-center gap-3 p-5 border-b border-[hsl(0_0%_14.9%)]">
-                <div className="w-9 h-9 rounded-xl bg-indigo-500/15 flex items-center justify-center">
-                  <Store className="w-4 h-4 text-indigo-400" />
+        <div className="grid gap-3 sm:grid-cols-2">
+          {filtered.map((s) => (
+            <button
+              key={s.emp.id}
+              onClick={() => setSelectedId(s.emp.id)}
+              className="text-left rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-5 hover:border-indigo-500 hover:bg-indigo-500/5 transition-all"
+            >
+              <div className="flex items-center gap-3 mb-3">
+                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-500/20 to-violet-500/10 flex items-center justify-center text-xs font-semibold text-indigo-300 shrink-0">
+                  {(s.emp.full_name || "?").slice(0, 2).toUpperCase()}
                 </div>
-                <div className="flex-1 min-w-0">
-                  <div className="font-display font-semibold text-sm truncate">{store}</div>
-                  <div className="text-xs text-[hsl(0_0%_63.9%)]">{days} dia(s) · {worked.toFixed(1)}h trabalhadas</div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium truncate">{s.emp.full_name}</div>
+                  <div className="text-xs text-[hsl(0_0%_63.9%)] truncate flex items-center gap-1">
+                    <Store className="w-3 h-3" /> {s.store?.name || "—"}
+                  </div>
                 </div>
-                <div className={`text-sm font-medium tabular-nums ${balance >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
-                  {balance >= 0 ? "+" : ""}{balance.toFixed(1)}h
+                <div className={`text-lg font-display font-semibold tabular-nums ${s.balance >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                  {s.balance >= 0 ? "+" : ""}{s.balance.toFixed(1)}h
                 </div>
               </div>
-              <div className="divide-y divide-[hsl(0_0%_10%)]">
-                {[...items].reverse().map((d) => {
-                  const b = d.hours - expectedDaily;
-                  return (
-                    <div key={d.date} className="flex items-center gap-4 p-4">
-                      <div className="flex-1">
-                        <div className="text-sm font-medium">
-                          {new Date(d.date + "T00:00").toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" })}
-                        </div>
-                        <div className="text-xs text-[hsl(0_0%_63.9%)]">{d.hours.toFixed(1)}h trabalhadas</div>
-                      </div>
-                      <div className="w-32 h-2 rounded-full bg-[hsl(0_0%_14.9%)] overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-indigo-500"
-                          style={{ width: `${Math.min(100, (d.hours / expectedDaily) * 100)}%` }}
-                        />
-                      </div>
-                      <div className={`text-sm font-medium tabular-nums w-16 text-right ${b >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
-                        {b >= 0 ? "+" : ""}{b.toFixed(1)}h
-                      </div>
-                    </div>
-                  );
-                })}
+              <div className="flex items-center gap-3 text-[11px]">
+                <span className="text-emerald-400">{s.workedDays} trab.</span>
+                {s.faltas > 0 && <span className="text-rose-400 flex items-center gap-0.5"><UserX className="w-3 h-3" /> {s.faltas} falta(s)</span>}
+                {s.justificados > 0 && <span className="text-sky-400">{s.justificados} justif.</span>}
               </div>
-            </div>
+            </button>
           ))}
         </div>
       )}
+
+      {justify && (
+        <DayJustifyDialog
+          employee={justify.employee}
+          store={stores.find((s) => s.id === justify.employee.store_id)}
+          date={justify.date}
+          existing={justify.existing}
+          onClose={() => setJustify(null)}
+          onSaved={onJustifySaved}
+        />
+      )}
+    </div>
+  );
+}
+
+const MINI_ACCENT = {
+  emerald: "text-emerald-400",
+  rose: "text-rose-400",
+  sky: "text-sky-400",
+  slate: "text-[hsl(0_0%_63.9%)]",
+};
+function MiniStat({ label, value, accent }) {
+  return (
+    <div className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-4">
+      <div className={`text-2xl font-display font-semibold tabular-nums ${MINI_ACCENT[accent] || ""}`}>{value}</div>
+      <div className="text-xs text-[hsl(0_0%_63.9%)] mt-0.5">{label}</div>
     </div>
   );
 }

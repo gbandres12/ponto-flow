@@ -1,0 +1,109 @@
+{
+  "name": "DayAdjustment",
+  "type": "object",
+  "properties": {
+    "employee_id": {
+      "type": "string"
+    },
+    "employee_name": {
+      "type": "string"
+    },
+    "store_id": {
+      "type": "string"
+    },
+    "store_name": {
+      "type": "string"
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "worked",
+        "justified_absence",
+        "other"
+      ],
+      "default": "worked"
+    },
+    "hours": {
+      "type": "number",
+      "default": 8
+    },
+    "reason": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "employee_id",
+    "date",
+    "kind"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "data.store_id": {
+            "$in": "{{user.data.store_ids}}"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "create": {
+      "$or": [
+        {
+          "data.store_id": {
+            "$in": "{{user.data.store_ids}}"
+          }
+        },
+        {
+          "user_condition": {
+            "data.account_type": "manager"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "$or": [
+        {
+          "data.store_id": {
+            "$in": "{{user.data.store_ids}}"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "data.store_id": {
+            "$in": "{{user.data.store_ids}}"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}
