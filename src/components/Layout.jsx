@@ -98,17 +98,6 @@ export default function Layout() {
           })}
         </nav>
 
-        <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-[hsl(0_0%_14.9%)]">
-          <div className="flex items-center gap-3 px-2">
-            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center text-sm font-semibold">
-              VP
-            </div>
-            <div className="min-w-0">
-              <div className="text-sm font-medium truncate">Funcionário</div>
-              <div className="text-[11px] text-[hsl(0_0%_63.9%)] truncate">usuario@vibepunch.com</div>
-            </div>
-          </div>
-        </div>
       </aside>
 
       {open && <div className="fixed inset-0 z-20 bg-black/60 lg:hidden" onClick={() => setOpen(false)} />}
