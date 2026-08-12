@@ -5,7 +5,7 @@ import { exportHistoryReport } from "@/lib/historyExport";
 import { useAuth } from "@/lib/AuthContext";
 import PunchEditDialog from "@/components/PunchEditDialog";
 import MissingPunches from "@/components/MissingPunches";
-import { punchMeta, isEntry, isExit, CHIP_COLOR } from "@/lib/punchTypes";
+import { punchMeta, CHIP_COLOR } from "@/lib/punchTypes";
 import { Image } from "@/components/ui/image";
 
 function todayStr() { return new Date().toISOString().slice(0, 10); }
@@ -73,7 +73,7 @@ export default function TimeHistory() {
   const filtered = records.filter((r) => {
     const wd = r.work_date || (r.timestamp || "").slice(0, 10);
     if (!wd || wd < range.start || wd > range.end) return false;
-    if (filter !== "all" && (filter === "in" ? !isEntry(r.punch_type) : !isExit(r.punch_type))) return false;
+    if (filter !== "all" && r.punch_type !== filter) return false;
     if (storeFilter !== "all" && r.store_id !== storeFilter) return false;
     if (search) {
       const d = new Date(r.timestamp).toLocaleString("pt-BR");
@@ -142,15 +142,21 @@ export default function TimeHistory() {
               />
             </div>
             <div className="flex flex-wrap gap-2">
-              {["all", "in", "out"].map((f) => (
+              {[
+                { k: "all", label: "Todos" },
+                { k: "entry", label: "Entrada" },
+                { k: "lunch_out", label: "Saída almoço" },
+                { k: "lunch_in", label: "Volta almoço" },
+                { k: "exit", label: "Saída final" },
+              ].map((f) => (
                 <button
-                  key={f}
-                  onClick={() => setFilter(f)}
+                  key={f.k}
+                  onClick={() => setFilter(f.k)}
                   className={`px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                    filter === f ? "bg-indigo-500 text-white" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white"
+                    filter === f.k ? "bg-indigo-500 text-white" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white"
                   }`}
                 >
-                  {f === "all" ? "Todos" : f === "in" ? "Entradas" : "Saídas"}
+                  {f.label}
                 </button>
               ))}
               <button
