@@ -41,6 +41,7 @@ export default function Employees() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [storeFilter, setStoreFilter] = useState("all");
   const [exportEmp, setExportEmp] = useState(null);
@@ -78,11 +79,13 @@ export default function Employees() {
   function openCreate() {
     setEditing(null);
     setForm(emptyForm);
+    setError("");
     setShowForm(true);
   }
 
   function openEdit(emp) {
     setEditing(emp);
+    setError("");
     setForm({
       full_name: emp.full_name || "",
       user_id: emp.user_id || "",
@@ -127,7 +130,9 @@ export default function Employees() {
       }
       setShowForm(false);
       await load();
-    } catch {}
+    } catch (err) {
+      setError(err?.message || "Não foi possível salvar. Verifique se a loja selecionada pertence à sua conta.");
+    }
     setSaving(false);
   }
 
@@ -294,6 +299,9 @@ export default function Employees() {
               </button>
             </div>
             <form onSubmit={handleSubmit} className="space-y-4">
+              {error && (
+                <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-400 text-sm">{error}</div>
+              )}
               <div className="grid sm:grid-cols-2 gap-4">
                 <Field label="Nome completo *">
                   <input required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} className={inputCls} />
