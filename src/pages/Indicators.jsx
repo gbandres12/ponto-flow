@@ -1,0 +1,210 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { base44 } from "@/api/base44Client";
+import { useAuth } from "@/lib/AuthContext";
+import { computeEmployeeDays, periodRange } from "@/lib/hourBankCalc";
+import {
+  BarChart3, Clock, UserX, FileCheck, Building2, Loader2, Store as StoreIcon, ChevronDown, ChevronRight, TrendingUp,
+} from "lucide-react";
+
+function monthStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+function monthLabel(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+}
+function fmtHours(h) {
+  if (!h || h <= 0) return "0,0h";
+  const v = Math.round(h * 10) / 10;
+  return `${String(v).replace(".", ",")}h`;
+}
+
+export default function Indicators() {
+  const { user } = useAuth();
+  const canView = user?.role === "admin" || user?.data?.account_type === "manager";
+
+  const [loading, setLoading] = useState(true);
+  const [employees, setEmployees] = useState([]);
+  const [stores, setStores] = useState([]);
+  const [punches, setPunches] = useState([]);
+  const [absences, setAbsences] = useState([]);
+  const [vacations, setVacations] = useState([]);
+  const [dayAdjustments, setDayAdjustments] = useState([]);
+  const [pendingAdj, setPendingAdj] = useState([]);
+  const [month, setMonth] = useState(monthStr());
+  const [openStore, setOpenStore] = useState(null);
+
+  useEffect(() => {
+    if (!canView) { setLoading(false); return; }
+    (async () => {
+      try {
+        const [emps, sts, recs, abs, vac, dayAdj, pend] = await Promise.all([
+          base44.entities.Employee.list("-created_date", 500),
+          base44.entities.Store.list("name"),
+          base44.entities.PunchRecord.list("-timestamp", 3000),
+          base44.entities.Absence.list("-created_date", 1000).catch(() => []),
+          base44.entities.Vacation.list("-created_date", 1000).catch(() => []),
+          base44.entities.DayAdjustment.list("-created_date", 2000).catch(() => []),
+          base44.entities.AdjustmentRequest.filter({ status: "pending" }).catch(() => []),
+        ]);
+        setEmployees(emps);
+        setStores(sts);
+        setPunches(recs);
+        setAbsences(abs);
+        setVacations(vac);
+        setDayAdjustments(dayAdj);
+        setPendingAdj(pend);
+      } catch {}
+      setLoading(false);
+    })();
+  }, [canView]);
+
+  const range = useMemo(() => periodRange("month", month), [month]);
+  const today = new Date();
+
+  // Agrega por loja
+  const storeStats = useMemo(() => {
+    return stores.map((store) => {
+      const storeEmps = employees.filter((e) => e.store_id === store.id && e.status !== "terminated");
+      let overtime = 0;
+      let faltas = 0;
+      const perEmp = [];
+      storeEmps.forEach((emp) => {
+        const res = computeEmployeeDays({
+          employee: emp, store, punches, absences, vacations,
+          adjustments: dayAdjustments, start: range.start, end: range.end, today,
+        });
+        const empOvertime = res.days
+          .filter((d) => d.balance > 0 && (d.status === "trabalhado" || d.status === "ajustado"))
+          .reduce((s, d) => s + d.balance, 0);
+        overtime += empOvertime;
+        faltas += res.faltas;
+        if (empOvertime > 0 || res.faltas > 0) {
+          perEmp.push({ id: emp.id, name: emp.full_name, overtime: empOvertime, faltas: res.faltas });
+        }
+      });
+      const pending = pendingAdj.filter((r) => r.store_id === store.id);
+      perEmp.sort((a, b) => b.faltas - a.faltas || b.overtime - a.overtime);
+      return { store, overtime, faltas, pending: pending.length, pendingItems: pending, perEmp };
+    }).filter((s) => s.storeEmpsCount !== 0 || true); // mantém todas com dados
+  }, [stores, employees, punches, absences, vacations, dayAdjustments, pendingAdj, range, today]);
+
+  const totals = useMemo(() => ({
+    overtime: storeStats.reduce((s, x) => s + x.overtime, 0),
+    faltas: storeStats.reduce((s, x) => s + x.faltas, 0),
+    pending: storeStats.reduce((s, x) => s + x.pending, 0),
+  }), [storeStats]);
+
+  if (!canView) return null;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="text-2xl font-display font-semibold tracking-tight flex items-center gap-2">
+            <BarChart3 className="w-6 h-6 text-indigo-400" /> Indicadores
+          </h1>
+          <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">Horas extras, faltas não justificadas e pendências de ajuste por loja.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <input
+            type="month"
+            value={month}
+            onChange={(e) => setMonth(e.target.value)}
+            className="px-3 py-2 rounded-lg bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-sm focus:outline-none focus:border-indigo-500"
+          />
+          <span className="text-xs text-[hsl(0_0%_63.9%)]">{monthLabel(month)}</span>
+        </div>
+      </div>
+
+      {/* Totais consolidados */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <TotalCard icon={TrendingUp} label="Horas extras (mês)" value={fmtHours(totals.overtime)} accent="amber" />
+        <TotalCard icon={UserX} label="Faltas não justificadas" value={totals.faltas} accent="rose" />
+        <TotalCard icon={FileCheck} label="Pendências de ajuste" value={totals.pending} accent="indigo" />
+      </div>
+
+      {/* Por loja */}
+      {loading ? (
+        <div className="flex items-center gap-2 text-sm text-[hsl(0_0%_63.9%)]"><Loader2 className="w-4 h-4 animate-spin" /> Carregando indicadores...</div>
+      ) : storeStats.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-[hsl(0_0%_14.9%)] p-10 text-center text-sm text-[hsl(0_0%_63.9%)]">Nenhuma loja disponível.</div>
+      ) : (
+        <div className="space-y-3">
+          {storeStats.map((s) => {
+            const isOpen = openStore === s.store.id;
+            const hasDetail = s.perEmp.length > 0 || s.pendingItems.length > 0;
+            return (
+              <div key={s.store.id} className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] overflow-hidden">
+                <button
+                  onClick={() => setOpenStore(isOpen ? null : s.store.id)}
+                  className="w-full flex items-center gap-3 px-4 py-3.5 hover:bg-[hsl(0_0%_10%)] transition-colors text-left"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-indigo-500/15 flex items-center justify-center shrink-0">
+                    <Building2 className="w-4 h-4 text-indigo-400" />
+                  </div>
+                  <span className="text-sm font-medium truncate flex-1">{s.store.name}</span>
+                  <MetricBadge icon={Clock} value={fmtHours(s.overtime)} color="text-amber-400" />
+                  <MetricBadge icon={UserX} value={s.faltas} color="text-rose-400" />
+                  <MetricBadge icon={FileCheck} value={s.pending} color="text-indigo-400" />
+                  {hasDetail && (isOpen ? <ChevronDown className="w-4 h-4 text-[hsl(0_0%_63.9%)]" /> : <ChevronRight className="w-4 h-4 text-[hsl(0_0%_63.9%)]" />)}
+                </button>
+
+                {isOpen && hasDetail && (
+                  <div className="border-t border-[hsl(0_0%_10%)] divide-y divide-[hsl(0_0%_10%)]">
+                    {s.perEmp.map((e) => (
+                      <div key={e.id} className="flex items-center gap-3 px-4 py-2.5 text-xs">
+                        <div className="w-6 h-6 rounded-full bg-[hsl(0_0%_10%)] flex items-center justify-center text-[10px] font-semibold shrink-0">
+                          {(e.name || "?").slice(0, 2).toUpperCase()}
+                        </div>
+                        <span className="flex-1 truncate text-[hsl(0_0%_80%)]">{e.name}</span>
+                        {e.overtime > 0 && <span className="text-amber-400 tabular-nums">+{fmtHours(e.overtime)} extra</span>}
+                        {e.faltas > 0 && <span className="text-rose-400 tabular-nums">{e.faltas} falta(s)</span>}
+                      </div>
+                    ))}
+                    {s.pendingItems.map((r) => (
+                      <div key={r.id} className="flex items-center gap-2 px-4 py-2.5 text-xs">
+                        <FileCheck className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                        <span className="flex-1 truncate text-[hsl(0_0%_80%)]">{r.employee_name || "Funcionário"}</span>
+                        <span className="text-[hsl(0_0%_63.9%)] truncate max-w-[180px]">{r.reason || "Ajuste pendente"}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {!loading && storeStats.length > 0 && totals.overtime === 0 && totals.faltas === 0 && totals.pending === 0 && (
+        <div className="text-center text-xs text-[hsl(0_0%_45%)]">Nenhum indicador pendente para {monthLabel(month)}.</div>
+      )}
+    </div>
+  );
+}
+
+const ACCENT = {
+  amber: "bg-amber-500/15 text-amber-400",
+  rose: "bg-rose-500/15 text-rose-400",
+  indigo: "bg-indigo-500/15 text-indigo-400",
+};
+function TotalCard({ icon: Icon, label, value, accent }) {
+  return (
+    <div className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-5">
+      <div className={`w-10 h-10 rounded-xl flex items-center justify-center mb-3 ${ACCENT[accent]}`}>
+        <Icon className="w-5 h-5" />
+      </div>
+      <div className="text-2xl font-display font-semibold tabular-nums">{value}</div>
+      <div className="text-xs text-[hsl(0_0%_63.9%)] mt-0.5">{label}</div>
+    </div>
+  );
+}
+function MetricBadge({ icon: Icon, value, color }) {
+  return (
+    <span className={`inline-flex items-center gap-1 text-xs font-medium tabular-nums shrink-0 ${color}`}>
+      <Icon className="w-3.5 h-3.5" /> {value}
+    </span>
+  );
+}

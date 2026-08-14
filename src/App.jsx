@@ -21,6 +21,7 @@ import AccessControl from '@/pages/AccessControl';
 import Vacations from '@/pages/Vacations';
 import Absences from '@/pages/Absences';
 import Payroll from '@/pages/Payroll';
+import Indicators from '@/pages/Indicators';
 // Add page imports here
 
 const AuthenticatedApp = () => {
@@ -64,6 +65,7 @@ const AuthenticatedApp = () => {
         <Route path="/ferias" element={<Vacations />} />
         <Route path="/atestados" element={<Absences />} />
         <Route path="/folha" element={<Payroll />} />
+        <Route path="/indicadores" element={<Indicators />} />
       </Route>
       <Route path="*" element={<PageNotFound />} />
     </Routes>
