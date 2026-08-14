@@ -53,8 +53,11 @@ export default function Onboarding() {
         cnpj: form.cnpj,
         manager_name: form.manager_name || user.full_name || user.email,
       });
-      const existing = user.data?.store_ids || [];
-      await base44.auth.updateMe({ account_type: accountType || "manager", store_ids: [...existing, store.id] });
+      // Busca o store_ids atual do servidor (evita sobrescrever com lista em cache/incompleta)
+      const fresh = await base44.auth.me();
+      const existing = Array.from(new Set(fresh.store_ids || fresh.data?.store_ids || []));
+      const nextIds = Array.from(new Set([...existing, store.id]));
+      await base44.auth.updateMe({ account_type: accountType || "manager", store_ids: nextIds });
       window.location.href = "/lojas";
     } catch (err) {
       setError(err.message || "Falha ao criar loja.");

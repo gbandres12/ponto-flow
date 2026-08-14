@@ -47,7 +47,9 @@ export default function Stores() {
         ...form,
         manager_name: form.manager_name || user?.full_name || "",
       });
-      const next = [...storeIds, s.id];
+      const fresh = await base44.auth.me();
+      const existing = Array.from(new Set(fresh.store_ids || fresh.data?.store_ids || []));
+      const next = Array.from(new Set([...existing, s.id]));
       setStoreIds(next);
       await base44.auth.updateMe({ store_ids: next });
       setForm(empty);
@@ -61,7 +63,9 @@ export default function Stores() {
     if (!confirm(`Excluir a loja "${s.name}"? Os funcionários vinculados permanecerão.`)) return;
     try {
       await base44.entities.Store.delete(s.id);
-      const next = storeIds.filter((id) => id !== s.id);
+      const fresh = await base44.auth.me();
+      const existing = Array.from(new Set(fresh.store_ids || fresh.data?.store_ids || []));
+      const next = existing.filter((id) => id !== s.id);
       setStoreIds(next);
       await base44.auth.updateMe({ store_ids: next });
       await load();
