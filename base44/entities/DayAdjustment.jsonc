@@ -23,6 +23,7 @@
       "enum": [
         "worked",
         "justified_absence",
+        "ferias",
         "other"
       ],
       "default": "worked"
@@ -30,6 +31,18 @@
     "hours": {
       "type": "number",
       "default": 8
+    },
+    "entry_time": {
+      "type": "string"
+    },
+    "lunch_out_time": {
+      "type": "string"
+    },
+    "lunch_in_time": {
+      "type": "string"
+    },
+    "exit_time": {
+      "type": "string"
     },
     "reason": {
       "type": "string"

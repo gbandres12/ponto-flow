@@ -6,7 +6,8 @@
 //  - Férias e atestados cobrindo o dia => "fora do cálculo" (justificado, excluído do saldo).
 //  - Ajuste avulso do gerente:
 //      kind "worked"            => conta como horas trabalhadas (saldo do dia = hours - 8)
-//      kind "justified_absence" => fora do cálculo (excluído)
+//      kind "justified_absence" => fora do cálculo (excluído, não debita 8h)
+//      kind "ferias"            => fora do cálculo (excluído, não debita 8h)
 //      kind "other"            => fora do cálculo (excluído)
 //  - Dia útil (seg-sex) sem marcação e sem justificativa => FALTA (-8h).
 //  - Dia com marcações => trabalhado (saldo = horas reais - 8).
@@ -106,6 +107,9 @@ export function computeEmployeeDays({ employee, punches, absences, vacations, ad
         status = DAY_STATUS.ajustado;
         balance = h - EXPECTED_DAILY;
         note = adj.reason || "Ajuste manual";
+      } else if (adj.kind === "ferias") {
+        status = DAY_STATUS.ferias;
+        note = adj.reason || "Férias";
       } else {
         status = DAY_STATUS.justificado;
         note = adj.reason || "Falta justificada";
