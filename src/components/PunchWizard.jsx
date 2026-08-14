@@ -106,7 +106,7 @@ export default function PunchWizard() {
       setStep("employee");
       setLoadingEmps(true);
       try {
-        const emps = await base44.entities.Employee.filter({ status: "active" });
+        const emps = await base44.entities.Employee.filter({ status: "active", store_id: data.sid });
         setEmployees(emps);
         // Carrega as marcacoes de hoje para mostrar o proximo passo de cada funcionario
         const todayStr = new Date().toISOString().slice(0, 10);
