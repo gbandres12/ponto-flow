@@ -94,6 +94,16 @@ export const AuthProvider = ({ children }) => {
       // Now check if the user is authenticated
       setIsLoadingAuth(true);
       const currentUser = await base44.auth.me();
+      // Normaliza: a plataforma devolve account_type/store_ids no top-level do
+      // usuário, mas o app lê de user.data.*. Espelhamos para user.data para que
+      // Layout/Onboarding/Stores etc. enxerguem o tipo de conta e as lojas.
+      if (currentUser) {
+        currentUser.data = {
+          ...(currentUser.data || {}),
+          account_type: currentUser.data?.account_type ?? currentUser.account_type ?? null,
+          store_ids: currentUser.data?.store_ids ?? currentUser.store_ids ?? [],
+        };
+      }
       setUser(currentUser);
       setIsAuthenticated(true);
       setIsLoadingAuth(false);
