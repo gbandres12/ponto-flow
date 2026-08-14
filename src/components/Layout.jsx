@@ -7,9 +7,9 @@ const navItems = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true, managerOnly: true },
   { to: "/painel-gerente", label: "Painel do Gerente", icon: ShieldCheck, managerOnly: true },
   { to: "/indicadores", label: "Indicadores", icon: BarChart3, managerOnly: true },
-  { to: "/acessos", label: "Acessos", icon: KeyRound, adminOnly: true },
+  { to: "/acessos", label: "Acessos", icon: KeyRound, managerOnly: true },
   { to: "/ponto", label: "Registrar Ponto", icon: Clock },
-  { to: "/historico", label: "Histórico", icon: History, managerOnly: true },
+  { to: "/historico", label: "Histórico", icon: History, historyOnly: true },
   { to: "/banco-horas", label: "Banco de Horas", icon: Hourglass, managerOnly: true },
   { to: "/ajustes", label: "Ajustes", icon: FileCheck, managerOnly: true },
   { to: "/ferias", label: "Férias & Licenças", icon: Plane, managerOnly: true },
@@ -29,18 +29,20 @@ export default function Layout() {
   const isManager = user?.role === "admin" || user?.data?.account_type === "manager";
   const isAdmin = user?.role === "admin";
   const hasAccountType = !!user?.data?.account_type;
+  const canViewHistory = !!user?.data?.can_view_history;
   const isEmployee = !!user && !isManager && !isAdmin && user?.data?.account_type === "employee";
   const needsOnboarding = !!user && !isAdmin && !hasAccountType;
-  const visibleNav = navItems.filter((i) => (!i.managerOnly || isManager) && (!i.adminOnly || isAdmin));
+  const visibleNav = navItems.filter((i) => (!i.managerOnly || isManager) && (!i.adminOnly || isAdmin) && (!i.historyOnly || isManager || canViewHistory));
 
   // Usuário sem tipo de conta definido ainda não fez onboarding (novo dono convidado)
   useEffect(() => {
+    const empAllowed = canViewHistory ? ["/ponto", "/historico"] : ["/ponto"];
     if (needsOnboarding && location.pathname !== "/onboarding") {
       navigate("/onboarding", { replace: true });
-    } else if (isEmployee && location.pathname !== "/ponto") {
+    } else if (isEmployee && !empAllowed.includes(location.pathname)) {
       navigate("/ponto", { replace: true });
     }
-  }, [needsOnboarding, isEmployee, location.pathname, navigate]);
+  }, [needsOnboarding, isEmployee, canViewHistory, location.pathname, navigate]);
 
   // Fecha o menu mobile automaticamente ao trocar de rota
   useEffect(() => setOpen(false), [location.pathname]);

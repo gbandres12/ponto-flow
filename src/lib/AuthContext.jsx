@@ -102,6 +102,7 @@ export const AuthProvider = ({ children }) => {
           ...(currentUser.data || {}),
           account_type: currentUser.data?.account_type ?? currentUser.account_type ?? null,
           store_ids: currentUser.data?.store_ids ?? currentUser.store_ids ?? [],
+          can_view_history: currentUser.data?.can_view_history ?? currentUser.can_view_history ?? false,
         };
       }
       setUser(currentUser);

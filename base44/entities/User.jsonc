@@ -24,6 +24,11 @@
         "type": "string"
       },
       "description": "IDs das lojas gerenciadas pelo usuario (para gerentes)"
+    },
+    "can_view_history": {
+      "type": "boolean",
+      "default": false,
+      "description": "Permite ao funcionario/quiosque analisar o historico de ponto das lojas vinculadas"
     }
   },
   "required": [
