@@ -54,8 +54,8 @@ export default function Onboarding() {
         manager_name: form.manager_name || user.full_name || user.email,
       });
       const existing = user.data?.store_ids || [];
-      await base44.auth.updateMe({ store_ids: [...existing, store.id] });
-      window.location.href = "/";
+      await base44.auth.updateMe({ account_type: accountType || "manager", store_ids: [...existing, store.id] });
+      window.location.href = "/lojas";
     } catch (err) {
       setError(err.message || "Falha ao criar loja.");
     }
