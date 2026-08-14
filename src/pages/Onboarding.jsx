@@ -31,7 +31,6 @@ export default function Onboarding() {
   }
   if (user.role === "admin") return <Navigate to="/" replace />;
   if (accountType === "employee") return <Navigate to="/ponto" replace />;
-  if (accountType === "manager" && stores && stores.length > 0) return <Navigate to="/" replace />;
 
   async function pickRole(type) {
     try {
@@ -80,8 +79,8 @@ export default function Onboarding() {
               <div className="w-11 h-11 rounded-xl bg-indigo-500/15 flex items-center justify-center mb-4">
                 <UserCog className="w-5 h-5 text-indigo-400" />
               </div>
-              <div className="font-display font-semibold text-lg">Sou Gerente</div>
-              <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">Cadastro de empresas, funcionários, escalas e geração de QR Codes.</p>
+              <div className="font-display font-semibold text-lg">Sou Dono / Gerente</div>
+              <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">Cadastro da sua loja, funcionários, escalas e geração de QR Codes. Cada dono gerencia só suas lojas.</p>
               <div className="flex items-center gap-1.5 text-xs text-indigo-400 mt-4 opacity-0 group-hover:opacity-100 transition-opacity">
                 Selecionar <ArrowRight className="w-3.5 h-3.5" />
               </div>
@@ -109,9 +108,22 @@ export default function Onboarding() {
           <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center mx-auto mb-4">
             <Building2 className="w-6 h-6 text-white" />
           </div>
-          <h1 className="text-2xl font-display font-semibold tracking-tight">Crie sua primeira loja</h1>
-          <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">Cadastre a empresa que você vai gerenciar.</p>
+          <h1 className="text-2xl font-display font-semibold tracking-tight">{stores && stores.length > 0 ? "Adicionar outra loja" : "Crie sua primeira loja"}</h1>
+          <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">Cadastre a empresa que você vai gerenciar. Cada dono só vê suas próprias lojas.</p>
         </div>
+        {stores && stores.length > 0 && (
+          <div className="mb-5 rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-4">
+            <div className="text-xs font-medium text-[hsl(0_0%_63.9%)] uppercase tracking-wider mb-2">Suas lojas</div>
+            <div className="space-y-1.5">
+              {stores.map((s) => (
+                <div key={s.id} className="flex items-center gap-2 text-sm">
+                  <StoreIcon className="w-4 h-4 text-indigo-400 shrink-0" />
+                  <span className="truncate">{s.name}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {error && <div className="mb-4 p-3 rounded-lg bg-rose-500/10 text-rose-400 text-sm text-center">{error}</div>}
         <form onSubmit={createStore} className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-6 space-y-4">
           <Field label="Nome da loja *">

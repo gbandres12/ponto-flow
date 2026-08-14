@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Outlet, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { Clock, LayoutDashboard, History, Hourglass, FileCheck, CalendarDays, Users, Building2, Menu, X, ShieldCheck, KeyRound, Plane, Stethoscope, Wallet } from "lucide-react";
+import { Clock, LayoutDashboard, History, Hourglass, FileCheck, CalendarDays, Users, Building2, Menu, X, ShieldCheck, KeyRound, Plane, Stethoscope, Wallet, Plus } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 
 const navItems = [
@@ -17,6 +17,7 @@ const navItems = [
   { to: "/escalas", label: "Escalas", icon: CalendarDays, managerOnly: true },
   { to: "/funcionarios", label: "Funcionários", icon: Users, managerOnly: true },
   { to: "/lojas", label: "Lojas", icon: Building2, managerOnly: true },
+  { to: "/onboarding", label: "Nova Loja", icon: Plus, managerOnly: true },
 ];
 
 export default function Layout() {
@@ -26,15 +27,19 @@ export default function Layout() {
   const navigate = useNavigate();
   const isManager = user?.role === "admin" || user?.data?.account_type === "manager";
   const isAdmin = user?.role === "admin";
-  const isEmployee = !!user && !isManager && !isAdmin;
+  const hasAccountType = !!user?.data?.account_type;
+  const isEmployee = !!user && !isManager && !isAdmin && user?.data?.account_type === "employee";
+  const needsOnboarding = !!user && !isAdmin && !hasAccountType;
   const visibleNav = navItems.filter((i) => (!i.managerOnly || isManager) && (!i.adminOnly || isAdmin));
 
-  // Funcionários comuns veem apenas a tela de bater ponto
+  // Usuário sem tipo de conta definido ainda não fez onboarding (novo dono convidado)
   useEffect(() => {
-    if (isEmployee && location.pathname !== "/ponto") {
+    if (needsOnboarding && location.pathname !== "/onboarding") {
+      navigate("/onboarding", { replace: true });
+    } else if (isEmployee && location.pathname !== "/ponto") {
       navigate("/ponto", { replace: true });
     }
-  }, [isEmployee, location.pathname, navigate]);
+  }, [needsOnboarding, isEmployee, location.pathname, navigate]);
 
   // Fecha o menu mobile automaticamente ao trocar de rota
   useEffect(() => setOpen(false), [location.pathname]);
