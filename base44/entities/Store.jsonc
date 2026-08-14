@@ -25,6 +25,14 @@
     },
     "longitude": {
       "type": "number"
+    },
+    "daily_hours": {
+      "type": "number",
+      "default": 8
+    },
+    "works_saturday": {
+      "type": "boolean",
+      "default": false
     }
   },
   "required": [

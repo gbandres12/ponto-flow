@@ -114,6 +114,7 @@ export default function DayJustifyDialog({ employee, store, date, existing, onCl
 
   const dateLabel = new Date(date + "T00:00").toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
   const suspended = kind === "justified_absence" || kind === "ferias";
+  const expectedHours = Number(store?.daily_hours) > 0 ? Number(store.daily_hours) : 8;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm" onClick={onClose}>
@@ -166,7 +167,7 @@ export default function DayJustifyDialog({ employee, store, date, existing, onCl
                   {computedHours != null ? `${computedHours.toFixed(2)}h` : "—"}
                 </span>
               </div>
-              <p className="text-[11px] text-[hsl(0_0%_45%)]">Será descontada a jornada esperada de 8h para o saldo do banco de horas.</p>
+              <p className="text-[11px] text-[hsl(0_0%_45%)]">Será descontada a jornada esperada de {expectedHours}h para o saldo do banco de horas.</p>
             </div>
           )}
 

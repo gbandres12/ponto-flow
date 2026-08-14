@@ -2,7 +2,8 @@
 //
 // Regras (definidas com o cliente):
 //  - Contam apenas dias passados até hoje (inclusive). Dias futuros do período são ignorados.
-//  - Sábado e domingo são folga (não entram no saldo).
+//  - Jornada por loja (store.daily_hours, padrão 8h). Sábado conta como dia útil
+//    quando store.works_saturday = true (compensa a jornada semanal); domingo é folga.
 //  - Férias e atestados cobrindo o dia => "fora do cálculo" (justificado, excluído do saldo).
 //  - Ajuste avulso do gerente:
 //      kind "worked"            => conta como horas trabalhadas (saldo do dia = hours - 8)
@@ -72,12 +73,15 @@ function dayWorkedHours(recs) {
   return Math.max(0, hours);
 }
 
-export function computeEmployeeDays({ employee, punches, absences, vacations, adjustments, start, end, today = new Date() }) {
+export function computeEmployeeDays({ employee, store, punches, absences, vacations, adjustments, start, end, today = new Date() }) {
   const todayStr = (today instanceof Date ? today : new Date()).toISOString().slice(0, 10);
   const empPunches = punches.filter((p) => p.employee_id === employee.id);
   const empAbs = absences.filter((a) => a.employee_id === employee.id);
   const empVac = vacations.filter((v) => v.employee_id === employee.id);
   const empAdj = adjustments.filter((a) => a.employee_id === employee.id);
+
+  const dailyHours = Number(store?.daily_hours) > 0 ? Number(store.daily_hours) : EXPECTED_DAILY;
+  const worksSaturday = !!store?.works_saturday;
 
   const days = [];
   const cursor = new Date(start + "T00:00");
@@ -85,7 +89,8 @@ export function computeEmployeeDays({ employee, punches, absences, vacations, ad
     const ds = cursor.toISOString().slice(0, 10);
     if (ds > todayStr) break; // futuro: ignora
     const dow = cursor.getDay();
-    const isWeekend = dow === 0 || dow === 6;
+    const isSaturday = dow === 6;
+    const isWeekend = dow === 0 || (isSaturday && !worksSaturday);
 
     const vac = empVac.find((v) => overlaps(v, ds));
     const abs = empAbs.find((a) => a.date === ds);
@@ -105,7 +110,7 @@ export function computeEmployeeDays({ employee, punches, absences, vacations, ad
         const h = Number(adj.hours) || 0;
         hours = h;
         status = DAY_STATUS.ajustado;
-        balance = h - EXPECTED_DAILY;
+        balance = h - dailyHours;
         note = adj.reason || "Ajuste manual";
       } else if (adj.kind === "ferias") {
         status = DAY_STATUS.ferias;
@@ -117,12 +122,12 @@ export function computeEmployeeDays({ employee, punches, absences, vacations, ad
     } else if (dayPunches.length > 0) {
       hours = dayWorkedHours(dayPunches);
       status = DAY_STATUS.trabalhado;
-      balance = hours - EXPECTED_DAILY;
+      balance = hours - dailyHours;
     } else if (isWeekend) {
       status = DAY_STATUS.folga;
     } else {
       status = DAY_STATUS.falta;
-      balance = -EXPECTED_DAILY;
+      balance = -dailyHours;
     }
 
     days.push({ date: ds, weekday: dow, status, hours, balance, note });
@@ -135,5 +140,5 @@ export function computeEmployeeDays({ employee, punches, absences, vacations, ad
   const faltas = days.filter((d) => d.status === DAY_STATUS.falta).length;
   const justificados = days.filter((d) => [DAY_STATUS.ferias, DAY_STATUS.atestado, DAY_STATUS.justificado].includes(d.status)).length;
 
-  return { days, balance, workedDays, faltas, justificados, expected: EXPECTED_DAILY };
+  return { days, balance, workedDays, faltas, justificados, expected: dailyHours };
 }

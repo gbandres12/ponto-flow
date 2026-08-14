@@ -4,8 +4,9 @@ import { useAuth } from "@/lib/AuthContext";
 import { Building2, Plus, X, Trash2, Loader2, FileText, MapPin } from "lucide-react";
 import StoreQR from "@/components/StoreQR";
 import StoreEmployees from "@/components/StoreEmployees";
+import StoreJornada from "@/components/StoreJornada";
 
-const empty = { name: "", code: "", address: "", cnpj: "", activity: "", manager_name: "" };
+const empty = { name: "", code: "", address: "", cnpj: "", activity: "", manager_name: "", daily_hours: 8, works_saturday: false };
 
 export default function Stores() {
   const { user } = useAuth();
@@ -131,6 +132,7 @@ export default function Stores() {
                 </div>
               </div>
               <StoreQR store={s} />
+              <StoreJornada store={s} onSaved={load} />
               <StoreEmployees store={s} employees={employees} onAdded={load} />
             </div>
           ))}
@@ -165,6 +167,28 @@ export default function Stores() {
               <Field label="Gerente responsável">
                 <input value={form.manager_name} onChange={(e) => setForm({ ...form, manager_name: e.target.value })} className={inputCls} placeholder={user?.full_name || user?.email || ""} />
               </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Horas/dia útil">
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="1"
+                    max="12"
+                    value={form.daily_hours}
+                    onChange={(e) => setForm({ ...form, daily_hours: Number(e.target.value) || 8 })}
+                    className={inputCls}
+                  />
+                </Field>
+                <Field label="Trabalha sábado">
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, works_saturday: !form.works_saturday })}
+                    className={`w-full px-3 py-2.5 rounded-xl text-sm font-medium transition-colors min-h-[44px] ${form.works_saturday ? "bg-indigo-500/15 text-indigo-300 border border-indigo-500/30" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)]"}`}
+                  >
+                    {form.works_saturday ? "Sim (compensa)" : "Não"}
+                  </button>
+                </Field>
+              </div>
               <div className="flex gap-3 pt-2">
                 <button type="button" onClick={() => setShowForm(false)} className="flex-1 py-2.5 rounded-xl border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_10%)]">
                   Cancelar

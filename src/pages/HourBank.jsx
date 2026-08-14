@@ -84,11 +84,11 @@ export default function HourBank() {
     return employees
       .filter((e) => e.status !== "terminated")
       .map((emp) => {
+        const store = stores.find((s) => s.id === emp.store_id);
         const res = computeEmployeeDays({
-          employee: emp, punches, absences, vacations, adjustments,
+          employee: emp, store, punches, absences, vacations, adjustments,
           start: range.start, end: range.end, today,
         });
-        const store = stores.find((s) => s.id === emp.store_id);
         return { emp, store, ...res };
       });
   }, [employees, punches, absences, vacations, adjustments, stores, range]);
