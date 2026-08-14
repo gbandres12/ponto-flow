@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
-import { Loader2, AlertTriangle, CheckCircle2, FileText, Plane, UserX, CalendarOff, Store } from "lucide-react";
+import { Loader2, AlertTriangle, CheckCircle2, FileText, Plane, UserX, CalendarOff, Store, Baby } from "lucide-react";
+import { kindLabel } from "@/lib/leaveKinds";
 
 const DOW = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 
@@ -64,7 +65,7 @@ export default function MissingPunches({ date, storeFilter, stores }) {
         let status = "ok";
         let reason = "";
         if (!hasPunch) {
-          if (vacation) { status = "vacation";             reason = `Férias (${vacation.start_date} a ${vacation.end_date})`; }
+          if (vacation) { status = "vacation"; reason = `${kindLabel(vacation.kind)} (${vacation.start_date} a ${vacation.end_date})`; }
           else if (absence) {
             status = "justified";
             const labels = { medical_certificate: "Atestado médico", justified_absence: "Falta justificada", other: "Ausência" };

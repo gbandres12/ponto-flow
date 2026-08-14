@@ -1,3 +1,5 @@
+import { kindLabel } from "@/lib/leaveKinds";
+
 // Cálculo do banco de horas por funcionário.
 //
 // Regras (definidas com o cliente):
@@ -101,7 +103,7 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
 
     if (vac) {
       status = DAY_STATUS.ferias;
-      note = "Férias";
+      note = kindLabel(vac.kind);
     } else if (abs) {
       status = DAY_STATUS.atestado;
       note = abs.reason || abs.type || "Atestado";

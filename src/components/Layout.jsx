@@ -12,7 +12,7 @@ const navItems = [
   { to: "/historico", label: "Histórico", icon: History, managerOnly: true },
   { to: "/banco-horas", label: "Banco de Horas", icon: Hourglass, managerOnly: true },
   { to: "/ajustes", label: "Ajustes", icon: FileCheck, managerOnly: true },
-  { to: "/ferias", label: "Férias", icon: Plane, managerOnly: true },
+  { to: "/ferias", label: "Férias & Licenças", icon: Plane, managerOnly: true },
   { to: "/atestados", label: "Atestados", icon: Stethoscope, managerOnly: true },
   { to: "/folha", label: "Folha & Custos", icon: Wallet, managerOnly: true },
   { to: "/escalas", label: "Escalas", icon: CalendarDays, managerOnly: true },
