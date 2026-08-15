@@ -259,6 +259,22 @@ export default function AccessControl() {
                                   ? "Ponto + Histórico"
                                   : "Só ponto"}
                               </div>
+                              {(() => {
+                                const names = (u.store_ids || [])
+                                  .map((id) => stores.find((s) => s.id === id))
+                                  .filter(Boolean)
+                                  .map((s) => (s.code ? `${s.code} — ${s.name}` : s.name));
+                                if (!names.length) return null;
+                                return (
+                                  <div className="flex flex-wrap gap-1 mt-1.5">
+                                    {names.map((n, i) => (
+                                      <span key={i} className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-md bg-[hsl(0_0%_14.9%)] text-[hsl(0_0%_78%)]">
+                                        <Building2 className="w-2.5 h-2.5" /> {n}
+                                      </span>
+                                    ))}
+                                  </div>
+                                );
+                              })()}
                             </div>
                           </div>
 
