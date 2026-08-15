@@ -1,4 +1,5 @@
 import jsPDF from "jspdf";
+import { computeEmployeeDays } from "@/lib/hourBankCalc";
 
 function fmtTime(ts) {
   if (!ts) return "";
@@ -74,7 +75,7 @@ function timeOnDate(dateStr, timeStr) {
   return d;
 }
 
-export function exportFrequencySheet({ employee, store, year, month, punches, adjustments }) {
+export function exportFrequencySheet({ employee, store, year, month, punches, adjustments, vacations, absences }) {
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
   const W = 297, H = 210, m = 8;
   const cw = W - m * 2;
@@ -96,6 +97,16 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
     }
   });
   const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+  // Saldo do banco de horas do período (idêntico ao cálculo do Banco de Horas):
+  // trabalhado/ajustado contam horas, falta debita jornada, férias/atestado/folga são excluídos.
+  const periodStart = `${year}-${pad(month + 1)}-01`;
+  const periodEnd = `${year}-${pad(month + 1)}-${pad(daysInMonth)}`;
+  const { balance: periodBalance } = computeEmployeeDays({
+    employee, store, punches, absences: absences || [], vacations: vacations || [], adjustments,
+    start: periodStart, end: periodEnd, today: new Date(),
+  });
+  const saldoStr = `${periodBalance >= 0 ? "+" : ""}${periodBalance.toFixed(1)}h`;
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(13);
@@ -193,10 +204,13 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
   }
   doc.rect(m, tableTop, cw, bottomY - tableTop);
 
-  // total de horas extras
+  // Saldo de horas do período (banco de horas) — pode ser negativo (devido) ou positivo.
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
-  doc.text(`Total de horas extras no período: ${fmtDuration(totalExtraMin) || "00:00"}`, m, bottomY + 5);
+  doc.text(`Saldo de horas no período: ${saldoStr}`, m, bottomY + 5);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.text(`Horas extras (para pagamento): ${fmtDuration(totalExtraMin) || "00:00"}`, m + cw * 0.5, bottomY + 5);
 
   // assinatura do colaborador
   const fy = H - 8;
@@ -240,6 +254,7 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
     ["Valor de horas normais", fmtMoney(normalValue)],
     ["Horas extras trabalhadas", `${fmtDuration(totalExtraMin) || "00:00"} (${extraHours.toFixed(2)}h)`],
     ["Valor de horas extras", fmtMoney(extraValue)],
+    ["Saldo de horas (banco)", saldoStr],
     ["Vale-transporte", fmtMoney(transport)],
     ["Vale-alimentação", fmtMoney(meal)],
   ];

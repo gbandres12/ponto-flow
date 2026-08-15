@@ -155,17 +155,21 @@ export default function Employees() {
     setExporting(true);
     try {
       const [y, mo] = exportMonth.split("-").map(Number);
-      const [all, allAdj] = await Promise.all([
+      const [all, allAdj, allVac, allAbs] = await Promise.all([
         base44.entities.PunchRecord.list("-timestamp", 1000),
         base44.entities.DayAdjustment.list("-created_date", 2000).catch(() => []),
+        base44.entities.Vacation.list("-created_date", 1000).catch(() => []),
+        base44.entities.Absence.list("-created_date", 1000).catch(() => []),
       ]);
       const punches = all.filter((r) => {
         const d = r.work_date || (r.timestamp || "").slice(0, 10);
         return d.startsWith(exportMonth) && (r.employee_id === exportEmp.user_id || r.created_by_id === exportEmp.user_id || r.employee_id === exportEmp.id);
       });
       const adjustments = allAdj.filter((a) => a.date && a.date.startsWith(exportMonth) && a.employee_id === exportEmp.id);
+      const vacations = allVac.filter((v) => v.employee_id === exportEmp.id);
+      const absences = allAbs.filter((a) => a.date && a.date.startsWith(exportMonth) && a.employee_id === exportEmp.id);
       const store = stores.find((s) => s.id === exportEmp.store_id) || null;
-      exportFrequencySheet({ employee: exportEmp, store, year: y, month: mo - 1, punches, adjustments });
+      exportFrequencySheet({ employee: exportEmp, store, year: y, month: mo - 1, punches, adjustments, vacations, absences });
       setExportEmp(null);
     } catch {}
     setExporting(false);

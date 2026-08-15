@@ -119,6 +119,8 @@ export default function HourBank() {
       employee: s.emp, store: s.store, year: y, month: m - 1,
       punches: punches.filter((p) => p.employee_id === s.emp.id),
       adjustments: adjustments.filter((a) => a.employee_id === s.emp.id),
+      vacations: vacations.filter((v) => v.employee_id === s.emp.id),
+      absences: absences.filter((a) => a.employee_id === s.emp.id),
     });
   }
 
