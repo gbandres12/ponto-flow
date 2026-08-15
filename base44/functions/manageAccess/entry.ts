@@ -51,6 +51,11 @@ export default async function(req) {
         if (account_type) patch.account_type = account_type;
         if (role) patch.role = role;
         if (Array.isArray(store_ids)) patch.store_ids = store_ids;
+      } else if (Array.isArray(store_ids)) {
+        // Gerente so pode tocar lojas que ja possui; preserva as demais
+        const keep = (target.store_ids || []).filter((id) => !myStoreIds.includes(id));
+        const mine = store_ids.filter((id) => myStoreIds.includes(id));
+        patch.store_ids = Array.from(new Set([...keep, ...mine]));
       }
       if (Object.keys(patch).length === 0) return Response.json({ error: 'Nada para atualizar' }, { status: 400 });
       await base44.asServiceRole.entities.User.update(target_id, patch);
