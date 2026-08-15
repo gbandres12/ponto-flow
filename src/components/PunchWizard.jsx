@@ -106,7 +106,10 @@ export default function PunchWizard() {
       setStep("employee");
       setLoadingEmps(true);
       try {
-        const emps = await base44.entities.Employee.filter({ status: "active", store_id: data.sid });
+        // Carrega todos os funcionarios acessiveis pelo quiosque (RLS limita
+        // ao store_ids do usuario). Assim um funcionario do grupo pode bater
+        // ponto em qualquer loja do grupo, nao apenas na sua loja de origem.
+        const emps = await base44.entities.Employee.filter({ status: "active" });
         setEmployees(emps);
         // Carrega as marcacoes de hoje para mostrar o proximo passo de cada funcionario
         const todayStr = new Date().toISOString().slice(0, 10);
