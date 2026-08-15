@@ -155,13 +155,17 @@ export default function Employees() {
     setExporting(true);
     try {
       const [y, mo] = exportMonth.split("-").map(Number);
-      const all = await base44.entities.PunchRecord.list("-timestamp", 1000);
+      const [all, allAdj] = await Promise.all([
+        base44.entities.PunchRecord.list("-timestamp", 1000),
+        base44.entities.DayAdjustment.list("-created_date", 2000).catch(() => []),
+      ]);
       const punches = all.filter((r) => {
         const d = r.work_date || (r.timestamp || "").slice(0, 10);
         return d.startsWith(exportMonth) && (r.employee_id === exportEmp.user_id || r.created_by_id === exportEmp.user_id || r.employee_id === exportEmp.id);
       });
+      const adjustments = allAdj.filter((a) => a.date && a.date.startsWith(exportMonth) && a.employee_id === exportEmp.id);
       const store = stores.find((s) => s.id === exportEmp.store_id) || null;
-      exportFrequencySheet({ employee: exportEmp, store, year: y, month: mo - 1, punches });
+      exportFrequencySheet({ employee: exportEmp, store, year: y, month: mo - 1, punches, adjustments });
       setExportEmp(null);
     } catch {}
     setExporting(false);

@@ -115,7 +115,11 @@ export default function HourBank() {
 
   function handleExport(s) {
     const [y, m] = periodDate.split("-").map(Number);
-    exportFrequencySheet({ employee: s.emp, store: s.store, year: y, month: m - 1, punches: punches.filter((p) => p.employee_id === s.emp.id) });
+    exportFrequencySheet({
+      employee: s.emp, store: s.store, year: y, month: m - 1,
+      punches: punches.filter((p) => p.employee_id === s.emp.id),
+      adjustments: adjustments.filter((a) => a.employee_id === s.emp.id),
+    });
   }
 
   // -------- Detalhe do funcionário --------

@@ -65,11 +65,36 @@ function fmtMoney(v) {
   return (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
-export function exportFrequencySheet({ employee, store, year, month, punches }) {
+function timeOnDate(dateStr, timeStr) {
+  if (!timeStr) return null;
+  const [h, m] = timeStr.split(":").map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return null;
+  const d = new Date(dateStr + "T00:00:00");
+  d.setHours(h, m, 0, 0);
+  return d;
+}
+
+export function exportFrequencySheet({ employee, store, year, month, punches, adjustments }) {
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
   const W = 297, H = 210, m = 8;
   const cw = W - m * 2;
   const daily = buildDailyMap(punches);
+  // Ajustes manuais do gerente (DayAdjustment) têm precedência sobre as marcações,
+  // espelhando o cálculo do banco de horas. "worked" preenche os horários do dia;
+  // férias/falta justificada suspendem o dia (sem horários no extrato).
+  (adjustments || []).forEach((a) => {
+    if (!a.date) return;
+    if (a.kind === "worked") {
+      daily[a.date] = {
+        entry: a.entry_time ? timeOnDate(a.date, a.entry_time) : null,
+        lunch_out: a.lunch_out_time ? timeOnDate(a.date, a.lunch_out_time) : null,
+        lunch_in: a.lunch_in_time ? timeOnDate(a.date, a.lunch_in_time) : null,
+        exit: a.exit_time ? timeOnDate(a.date, a.exit_time) : null,
+      };
+    } else {
+      daily[a.date] = { entry: null, lunch_out: null, lunch_in: null, exit: null };
+    }
+  });
   const daysInMonth = new Date(year, month + 1, 0).getDate();
 
   doc.setFont("helvetica", "bold");
