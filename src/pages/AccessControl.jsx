@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
-import { ShieldCheck, UserCog, Briefcase, Mail, Loader2, Plus, X, Crown, History, Clock } from "lucide-react";
+import { ShieldCheck, UserCog, Briefcase, Mail, Loader2, Plus, X, Crown, History, Clock, UserPlus, UserMinus } from "lucide-react";
 
 const inputCls =
   "w-full px-3 py-2.5 rounded-xl bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-sm focus:outline-none focus:border-indigo-500";
@@ -39,12 +39,21 @@ export default function AccessControl() {
   const [inviting, setInviting] = useState(false);
   const [busy, setBusy] = useState(null);
   const [msg, setMsg] = useState(null);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkEmail, setLinkEmail] = useState("");
+  const [linking, setLinking] = useState(false);
+  const [stores, setStores] = useState([]);
+  const [linkStores, setLinkStores] = useState([]);
 
   async function load() {
     setLoading(true);
     try {
-      const res = await base44.functions.invoke("manageAccess", { action: "list" });
+      const [res, sts] = await Promise.all([
+        base44.functions.invoke("manageAccess", { action: "list" }),
+        base44.entities.Store.list("-created_date", 200).catch(() => []),
+      ]);
       setUsers(res.data?.users || []);
+      setStores(sts);
     } catch (err) {
       setMsg({ ok: false, text: errMsg(err) });
     }
@@ -84,6 +93,36 @@ export default function AccessControl() {
     setBusy(null);
   }
 
+  async function handleLink(e) {
+    e.preventDefault();
+    if (!linkEmail) return;
+    setLinking(true);
+    setMsg(null);
+    try {
+      await base44.functions.invoke("manageAccess", { action: "link", email: linkEmail.trim(), store_ids: linkStores });
+      setMsg({ ok: true, text: `E-mail ${linkEmail} vinculado às suas lojas.` });
+      setLinkEmail("");
+      setLinkOpen(false);
+      await load();
+    } catch (err) {
+      setMsg({ ok: false, text: errMsg(err) });
+    }
+    setLinking(false);
+  }
+
+  async function unlinkUser(u) {
+    if (!confirm(`Remover ${u.email} das suas lojas? Ele deixará de bater ponto nas suas lojas.`)) return;
+    setBusy(u.id);
+    setMsg(null);
+    try {
+      await base44.functions.invoke("manageAccess", { action: "unlink", target_id: u.id });
+      await load();
+    } catch (err) {
+      setMsg({ ok: false, text: errMsg(err) });
+    }
+    setBusy(null);
+  }
+
   const grouped = {
     admin: users.filter((u) => classify(u) === "admin"),
     manager: users.filter((u) => classify(u) === "manager"),
@@ -102,12 +141,19 @@ export default function AccessControl() {
               : "Defina se cada e-mail de ponto da sua loja só bate ponto ou também analisa o histórico."}
           </p>
         </div>
-        {isAdmin && (
+        {isAdmin ? (
           <button
             onClick={() => setInviteOpen(true)}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-500 text-white text-sm font-medium hover:bg-indigo-400 transition-colors min-h-[44px]"
           >
             <Plus className="w-4 h-4" /> Convidar
+          </button>
+        ) : (
+          <button
+            onClick={() => { setLinkStores(stores.map((s) => s.id)); setLinkOpen(true); }}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-500 text-white text-sm font-medium hover:bg-indigo-400 transition-colors min-h-[44px]"
+          >
+            <UserPlus className="w-4 h-4" /> Vincular e-mail
           </button>
         )}
       </div>
@@ -148,7 +194,21 @@ export default function AccessControl() {
                 </div>
 
                 {list.length === 0 ? (
-                  <p className="text-xs text-[hsl(0_0%_45%)] px-1">Nenhum usuário neste grupo.</p>
+                  <div className="px-1 py-2">
+                    <p className="text-xs text-[hsl(0_0%_45%)]">
+                      {g.key === "employee"
+                        ? "Nenhum e-mail de ponto vinculado às suas lojas. Toque em \"Vincular e-mail\" para liberar um acesso."
+                        : "Nenhum usuário neste grupo."}
+                    </p>
+                    {g.key === "employee" && !isAdmin && (
+                      <button
+                        onClick={() => { setLinkStores(stores.map((s) => s.id)); setLinkOpen(true); }}
+                        className="mt-3 flex items-center gap-2 px-3 py-2 rounded-lg bg-indigo-500/15 text-indigo-300 text-xs font-medium hover:bg-indigo-500/25 transition-colors min-h-[40px]"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" /> Vincular e-mail
+                      </button>
+                    )}
+                  </div>
                 ) : (
                   <div className="space-y-2">
                     {list.map((u) => {
@@ -196,6 +256,15 @@ export default function AccessControl() {
                                   <History className="w-3.5 h-3.5" /> + Histórico
                                 </button>
                               </div>
+                            )}
+                            {!isAdmin && g.key === "employee" && (
+                              <button
+                                onClick={() => unlinkUser(u)}
+                                title="Remover das suas lojas"
+                                className="flex items-center gap-1 text-[11px] text-[hsl(0_0%_63.9%)] hover:text-rose-300 px-2.5 py-2 rounded-lg hover:bg-rose-500/10 transition-colors min-h-[40px]"
+                              >
+                                <UserMinus className="w-3.5 h-3.5" /> Remover
+                              </button>
                             )}
                             {isAdmin && !isMe && g.key !== "admin" && (
                               <button
@@ -278,6 +347,70 @@ export default function AccessControl() {
                   {inviting && <Loader2 className="w-4 h-4 animate-spin" />} Enviar convite
                 </button>
               </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {linkOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={() => setLinkOpen(false)}>
+          <div className="w-full max-w-md rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_5%)] p-6" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-2">
+              <h2 className="text-lg font-display font-semibold">Vincular e-mail de ponto</h2>
+              <button onClick={() => setLinkOpen(false)} className="p-2 rounded-lg hover:bg-[hsl(0_0%_14.9%)]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-[hsl(0_0%_63.9%)] mb-4">
+              Informe o e-mail já cadastrado no VibePunch. Ele será liberado para bater ponto nas suas lojas e poderá analisar histórico se você ativar abaixo.
+            </p>
+            <form onSubmit={handleLink} className="space-y-4">
+              <label className="block">
+                <span className="block text-xs font-medium text-[hsl(0_0%_63.9%)] mb-1.5">E-mail do funcionário / quiosque</span>
+                <div className="relative">
+                  <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[hsl(0_0%_63.9%)]" />
+                  <input
+                    type="email"
+                    required
+                    value={linkEmail}
+                    onChange={(e) => setLinkEmail(e.target.value)}
+                    placeholder="nome@email.com"
+                    className={`${inputCls} pl-9`}
+                  />
+                </div>
+              </label>
+              <div>
+                <span className="block text-xs font-medium text-[hsl(0_0%_63.9%)] mb-1.5">Lojas para liberar o ponto</span>
+                {stores.length === 0 ? (
+                  <p className="text-[11px] text-[hsl(0_0%_45%)]">Cadastre uma loja antes de vincular e-mails.</p>
+                ) : (
+                  <div className="grid grid-cols-1 gap-1.5 max-h-44 overflow-y-auto pr-1">
+                    {stores.map((s) => {
+                      const on = linkStores.includes(s.id);
+                      return (
+                        <button
+                          type="button"
+                          key={s.id}
+                          onClick={() => setLinkStores((prev) => (on ? prev.filter((id) => id !== s.id) : [...prev, s.id]))}
+                          className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm transition-colors min-h-[44px] ${on ? "bg-indigo-500/15 text-indigo-200 border border-indigo-500/30" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)]"}`}
+                        >
+                          {s.name}
+                          <span className={`w-4 h-4 rounded flex items-center justify-center text-[10px] ${on ? "bg-indigo-500 text-white" : "border border-[hsl(0_0%_20%)]"}`}>{on ? "✓" : ""}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+              <div className="flex gap-3 pt-1">
+                <button type="button" onClick={() => setLinkOpen(false)} className="flex-1 py-2.5 rounded-xl border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_10%)] transition-colors min-h-[44px]">
+                  Cancelar
+                </button>
+                <button type="submit" disabled={linking || linkStores.length === 0} className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-indigo-500 text-white text-sm font-medium hover:bg-indigo-400 disabled:opacity-60 transition-colors min-h-[44px]">
+                  {linking && <Loader2 className="w-4 h-4 animate-spin" />} Vincular
+                </button>
+              </div>
+              <p className="text-[11px] text-[hsl(0_0%_45%)]">Se o e-mail ainda não tem conta, peça para a pessoa se cadastrar no app ou solicite um convite do admin.</p>
             </form>
           </div>
         </div>
