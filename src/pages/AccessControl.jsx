@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
-import { ShieldCheck, UserCog, Briefcase, Mail, Loader2, Plus, X, Crown, History, Clock, UserPlus, UserMinus } from "lucide-react";
+import { ShieldCheck, UserCog, Briefcase, Mail, Loader2, Plus, X, Crown, History, Clock, UserPlus, UserMinus, Building2 } from "lucide-react";
 
 const inputCls =
   "w-full px-3 py-2.5 rounded-xl bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-sm focus:outline-none focus:border-indigo-500";
@@ -44,6 +44,10 @@ export default function AccessControl() {
   const [linking, setLinking] = useState(false);
   const [stores, setStores] = useState([]);
   const [linkStores, setLinkStores] = useState([]);
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [assignTarget, setAssignTarget] = useState(null);
+  const [assignStores, setAssignStores] = useState([]);
+  const [assigning, setAssigning] = useState(false);
 
   async function load() {
     setLoading(true);
@@ -121,6 +125,28 @@ export default function AccessControl() {
       setMsg({ ok: false, text: errMsg(err) });
     }
     setBusy(null);
+  }
+
+  function openAssign(u) {
+    setAssignTarget(u);
+    setAssignStores(u.store_ids || []);
+    setAssignOpen(true);
+  }
+
+  async function handleAssign(e) {
+    e.preventDefault();
+    if (!assignTarget) return;
+    setAssigning(true);
+    setMsg(null);
+    try {
+      await base44.functions.invoke("manageAccess", { action: "update", target_id: assignTarget.id, store_ids: assignStores });
+      setMsg({ ok: true, text: `Lojas atualizadas para ${assignTarget.email}.` });
+      setAssignOpen(false);
+      await load();
+    } catch (err) {
+      setMsg({ ok: false, text: errMsg(err) });
+    }
+    setAssigning(false);
   }
 
   const grouped = {
@@ -293,6 +319,15 @@ export default function AccessControl() {
                                 <Briefcase className="w-3.5 h-3.5" /> Funcionário
                               </button>
                             )}
+                            {isAdmin && !isMe && g.key === "manager" && (
+                              <button
+                                onClick={() => openAssign(u)}
+                                title="Lojas que esse gerente administra"
+                                className="flex items-center gap-1 text-[11px] text-[hsl(0_0%_63.9%)] hover:text-indigo-300 px-2.5 py-2 rounded-lg hover:bg-indigo-500/10 transition-colors min-h-[40px]"
+                              >
+                                <Building2 className="w-3.5 h-3.5" /> Lojas
+                              </button>
+                            )}
                           </div>
                         </div>
                       );
@@ -411,6 +446,55 @@ export default function AccessControl() {
                 </button>
               </div>
               <p className="text-[11px] text-[hsl(0_0%_45%)]">Se o e-mail ainda não tem conta, peça para a pessoa se cadastrar no app ou solicite um convite do admin.</p>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {assignOpen && assignTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={() => setAssignOpen(false)}>
+          <div className="w-full max-w-md rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_5%)] p-6" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between mb-2">
+              <div>
+                <h2 className="text-lg font-display font-semibold">Lojas do gerente</h2>
+                <p className="text-xs text-[hsl(0_0%_63.9%)] mt-0.5">{assignTarget.email}</p>
+              </div>
+              <button onClick={() => setAssignOpen(false)} className="p-2 rounded-lg hover:bg-[hsl(0_0%_14.9%)]">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-[hsl(0_0%_63.9%)] mb-4">Selecione quais lojas esse gerente administra. Ele verá funcionários, escalas e pontos apenas das lojas selecionadas.</p>
+            <form onSubmit={handleAssign} className="space-y-4">
+              <div>
+                {stores.length === 0 ? (
+                  <p className="text-[11px] text-[hsl(0_0%_45%)]">Nenhuma loja cadastrada no sistema.</p>
+                ) : (
+                  <div className="grid grid-cols-1 gap-1.5 max-h-64 overflow-y-auto pr-1">
+                    {stores.map((s) => {
+                      const on = assignStores.includes(s.id);
+                      return (
+                        <button
+                          type="button"
+                          key={s.id}
+                          onClick={() => setAssignStores((prev) => (on ? prev.filter((id) => id !== s.id) : [...prev, s.id]))}
+                          className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm transition-colors min-h-[44px] ${on ? "bg-indigo-500/15 text-indigo-200 border border-indigo-500/30" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)]"}`}
+                        >
+                          <span className="truncate">{s.code ? `${s.code} — ` : ""}{s.name}</span>
+                          <span className={`w-4 h-4 rounded flex items-center justify-center text-[10px] shrink-0 ${on ? "bg-indigo-500 text-white" : "border border-[hsl(0_0%_20%)]"}`}>{on ? "✓" : ""}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+              <div className="flex gap-3 pt-1">
+                <button type="button" onClick={() => setAssignOpen(false)} className="flex-1 py-2.5 rounded-xl border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_10%)] transition-colors min-h-[44px]">
+                  Cancelar
+                </button>
+                <button type="submit" disabled={assigning} className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-indigo-500 text-white text-sm font-medium hover:bg-indigo-400 disabled:opacity-60 transition-colors min-h-[44px]">
+                  {assigning && <Loader2 className="w-4 h-4 animate-spin" />} Salvar lojas
+                </button>
+              </div>
             </form>
           </div>
         </div>

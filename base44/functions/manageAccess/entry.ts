@@ -35,7 +35,7 @@ export default async function(req) {
     }
 
     if (body.action === 'update') {
-      const { target_id, can_view_history, account_type, role } = body;
+      const { target_id, can_view_history, account_type, role, store_ids } = body;
       if (!target_id) return Response.json({ error: 'target_id obrigatorio' }, { status: 400 });
       const target = await base44.asServiceRole.entities.User.get(target_id);
       if (!target) return Response.json({ error: 'Usuario nao encontrado' }, { status: 404 });
@@ -50,6 +50,7 @@ export default async function(req) {
       if (isAdmin) {
         if (account_type) patch.account_type = account_type;
         if (role) patch.role = role;
+        if (Array.isArray(store_ids)) patch.store_ids = store_ids;
       }
       if (Object.keys(patch).length === 0) return Response.json({ error: 'Nada para atualizar' }, { status: 400 });
       await base44.asServiceRole.entities.User.update(target_id, patch);
