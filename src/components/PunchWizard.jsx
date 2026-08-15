@@ -106,13 +106,16 @@ export default function PunchWizard() {
       setStep("employee");
       setLoadingEmps(true);
       try {
-        // Carrega via backend (service-role) os funcionarios da loja escaneada
-        // + lojas do grupo do quiosque, e as marcacoes de hoje. Independente do
-        // RLS do usuario, garante que a loja escaneada sempre liste seus funcionarios.
-        const res = await base44.functions.invoke("listPunchEmployees", { store_id: data.sid });
-        setEmployees(res.employees || []);
+        // Carrega todos os funcionarios acessiveis pelo quiosque (RLS limita
+        // ao store_ids do usuario). Assim um funcionario do grupo pode bater
+        // ponto em qualquer loja do grupo, nao apenas na sua loja de origem.
+        const emps = await base44.entities.Employee.filter({ status: "active" });
+        setEmployees(emps);
+        // Carrega as marcacoes de hoje para mostrar o proximo passo de cada funcionario
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const todays = await base44.entities.PunchRecord.filter({ work_date: todayStr }).catch(() => []);
         const map = {};
-        (res.punches || []).forEach((r) => {
+        todays.forEach((r) => {
           if (!r.employee_id) return;
           if (!map[r.employee_id]) map[r.employee_id] = [];
           map[r.employee_id].push(r);
