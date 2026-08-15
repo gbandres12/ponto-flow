@@ -33,6 +33,9 @@
     "works_saturday": {
       "type": "boolean",
       "default": false
+    },
+    "weekly_schedule": {
+      "type": "object"
     }
   },
   "required": [

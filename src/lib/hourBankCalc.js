@@ -27,6 +27,57 @@ export const DAY_STATUS = {
 
 export const EXPECTED_DAILY = 8;
 
+export const WEEK_DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+
+export function shiftHours(shift) {
+  if (!shift || !shift.start || !shift.end) return 0;
+  const toMins = (t) => { const [h, m] = String(t).split(":").map(Number); return h * 60 + (m || 0); };
+  let mins = toMins(shift.end) - toMins(shift.start);
+  if (mins < 0) mins += 24 * 60;
+  if (shift.break_start && shift.break_end) {
+    let b = toMins(shift.break_end) - toMins(shift.break_start);
+    if (b < 0) b += 24 * 60;
+    mins -= b;
+  }
+  return Math.max(0, mins / 60);
+}
+
+// Horas esperadas para um dia da semana (0=domingo .. 6=sábado).
+// Usa weekly_schedule da loja quando configurado; senão fallback em daily_hours/works_saturday.
+export function expectedHoursForDay(store, dow) {
+  const ws = store?.weekly_schedule;
+  if (ws && ws[WEEK_DAYS[dow]]) {
+    const cfg = ws[WEEK_DAYS[dow]];
+    if (!cfg || !cfg.workday) return 0;
+    if (typeof cfg.expected_hours === "number" && cfg.expected_hours > 0) return cfg.expected_hours;
+    return (cfg.shifts || []).reduce((s, sh) => s + shiftHours(sh), 0);
+  }
+  const dailyHours = Number(store?.daily_hours) > 0 ? Number(store.daily_hours) : EXPECTED_DAILY;
+  const worksSaturday = !!store?.works_saturday;
+  if (dow === 0) return 0;
+  if (dow === 6) return worksSaturday ? dailyHours : 0;
+  return dailyHours;
+}
+
+export function weeklyExpectedHours(store) {
+  let total = 0;
+  for (let dow = 0; dow < 7; dow++) total += expectedHoursForDay(store, dow);
+  return total;
+}
+
+export function defaultWeeklySchedule() {
+  const weekdayShifts = [{ start: "08:30", end: "17:00", break_start: "12:00", break_end: "12:30" }];
+  return {
+    monday: { workday: true, shifts: weekdayShifts },
+    tuesday: { workday: true, shifts: weekdayShifts },
+    wednesday: { workday: true, shifts: weekdayShifts },
+    thursday: { workday: true, shifts: weekdayShifts },
+    friday: { workday: true, shifts: weekdayShifts },
+    saturday: { workday: true, shifts: [{ start: "08:30", end: "12:00" }, { start: "12:30", end: "17:00" }] },
+    sunday: { workday: false, shifts: [] },
+  };
+}
+
 export function periodRange(period, periodDate) {
   if (period === "week") {
     const d = new Date(periodDate + "T00:00");
@@ -82,17 +133,14 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
   const empVac = vacations.filter((v) => v.employee_id === employee.id);
   const empAdj = adjustments.filter((a) => a.employee_id === employee.id);
 
-  const dailyHours = Number(store?.daily_hours) > 0 ? Number(store.daily_hours) : EXPECTED_DAILY;
-  const worksSaturday = !!store?.works_saturday;
-
   const days = [];
   const cursor = new Date(start + "T00:00");
   while (cursor.toISOString().slice(0, 10) <= end) {
     const ds = cursor.toISOString().slice(0, 10);
     if (ds > todayStr) break; // futuro: ignora
     const dow = cursor.getDay();
-    const isSaturday = dow === 6;
-    const isWeekend = dow === 0 || (isSaturday && !worksSaturday);
+    const expectedHours = expectedHoursForDay(store, dow);
+    const isWeekend = expectedHours <= 0;
 
     const vac = empVac.find((v) => overlaps(v, ds));
     const abs = empAbs.find((a) => a.date === ds);
@@ -112,7 +160,7 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
         const h = Number(adj.hours) || 0;
         hours = h;
         status = DAY_STATUS.ajustado;
-        balance = h - dailyHours;
+        balance = h - expectedHours;
         note = adj.reason || "Ajuste manual";
       } else if (adj.kind === "ferias") {
         status = DAY_STATUS.ferias;
@@ -124,12 +172,12 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
     } else if (dayPunches.length > 0) {
       hours = dayWorkedHours(dayPunches);
       status = DAY_STATUS.trabalhado;
-      balance = hours - dailyHours;
+      balance = hours - expectedHours;
     } else if (isWeekend) {
       status = DAY_STATUS.folga;
     } else {
       status = DAY_STATUS.falta;
-      balance = -dailyHours;
+      balance = -expectedHours;
     }
 
     days.push({ date: ds, weekday: dow, status, hours, balance, note });
@@ -142,5 +190,5 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
   const faltas = days.filter((d) => d.status === DAY_STATUS.falta).length;
   const justificados = days.filter((d) => [DAY_STATUS.ferias, DAY_STATUS.atestado, DAY_STATUS.justificado].includes(d.status)).length;
 
-  return { days, balance, workedDays, faltas, justificados, expected: dailyHours };
+  return { days, balance, workedDays, faltas, justificados, expected: weeklyExpectedHours(store) };
 }

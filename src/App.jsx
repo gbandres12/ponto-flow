@@ -16,6 +16,7 @@ import Schedules from '@/pages/Schedules';
 import Employees from '@/pages/Employees';
 import Onboarding from '@/pages/Onboarding';
 import Stores from '@/pages/Stores';
+import JornadaConfig from '@/pages/JornadaConfig';
 import ManagerPanel from '@/pages/ManagerPanel';
 import AccessControl from '@/pages/AccessControl';
 import Vacations from '@/pages/Vacations';
@@ -60,6 +61,7 @@ const AuthenticatedApp = () => {
         <Route path="/escalas" element={<Schedules />} />
         <Route path="/funcionarios" element={<Employees />} />
         <Route path="/lojas" element={<Stores />} />
+        <Route path="/jornada" element={<JornadaConfig />} />
         <Route path="/painel-gerente" element={<ManagerPanel />} />
         <Route path="/acessos" element={<AccessControl />} />
         <Route path="/ferias" element={<Vacations />} />

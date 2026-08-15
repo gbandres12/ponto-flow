@@ -18,6 +18,7 @@ const navItems = [
   { to: "/escalas", label: "Escalas", icon: CalendarDays, managerOnly: true },
   { to: "/funcionarios", label: "Funcionários", icon: Users, managerOnly: true },
   { to: "/lojas", label: "Lojas", icon: Building2, managerOnly: true },
+  { to: "/jornada", label: "Jornada Semanal", icon: Clock, managerOnly: true },
   { to: "/onboarding", label: "Nova Loja", icon: Plus, managerOnly: true },
 ];
 

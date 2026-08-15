@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
-import { Building2, Plus, X, Trash2, Loader2, FileText, MapPin } from "lucide-react";
+import { Building2, Plus, X, Trash2, Loader2, FileText, MapPin, Clock } from "lucide-react";
+import { Link } from "react-router-dom";
 import StoreQR from "@/components/StoreQR";
 import StoreEmployees from "@/components/StoreEmployees";
-import StoreJornada from "@/components/StoreJornada";
 
 const empty = { name: "", code: "", address: "", cnpj: "", activity: "", manager_name: "", daily_hours: 8, works_saturday: false };
 
@@ -136,7 +136,12 @@ export default function Stores() {
                 </div>
               </div>
               <StoreQR store={s} />
-              <StoreJornada store={s} onSaved={load} />
+              <Link
+                to={`/jornada?loja=${s.id}`}
+                className="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-xs font-medium text-indigo-300 hover:bg-indigo-500/10 hover:border-indigo-500/30 transition-colors min-h-[44px]"
+              >
+                <Clock className="w-3.5 h-3.5" /> Configurar jornada semanal
+              </Link>
               <StoreEmployees store={s} employees={employees} onAdded={load} />
             </div>
           ))}
