@@ -86,6 +86,18 @@ export default async function(req) {
       return Response.json({ ok: true });
     }
 
+    if (body.action === 'whoami') {
+      return Response.json({
+        dataKeys: user.data ? Object.keys(user.data) : null,
+        dataStoreIds: user.data?.store_ids,
+        topStoreIds: user.store_ids,
+        dataAccountType: user.data?.account_type,
+        topAccountType: user.account_type,
+        role: user.role,
+        email: user.email,
+      });
+    }
+
     return Response.json({ error: 'Acao invalida' }, { status: 400 });
   } catch (error) {
     return Response.json({ error: error.message || 'Erro interno' }, { status: 500 });
