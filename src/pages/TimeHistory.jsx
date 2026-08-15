@@ -40,7 +40,10 @@ export default function TimeHistory() {
   const [periodDate, setPeriodDate] = useState(todayStr());
   const [missingDate, setMissingDate] = useState(todayStr());
   const { user } = useAuth();
-  const canEdit = user?.role === "admin" || user?.data?.account_type === "manager";
+  const isManager = user?.role === "admin" || user?.data?.account_type === "manager";
+  // "Só ponto" (can_view_history=false) nunca vê histórico; "+Histórico" vê, mas não edita.
+  const canView = isManager || user?.data?.can_view_history === true;
+  const canEdit = isManager;
 
   async function handleDelete(id) {
     try {
@@ -53,7 +56,8 @@ export default function TimeHistory() {
   }
 
   useEffect(() => {
-    if (user && !canEdit) { setLoading(false); return; }
+    if (!user) return;
+    if (!canView) { setLoading(false); return; }
     (async () => {
       try {
         const [recs, sts] = await Promise.all([
@@ -65,7 +69,7 @@ export default function TimeHistory() {
       } catch {}
       setLoading(false);
     })();
-  }, [user, canEdit]);
+  }, [user, canView]);
 
   const storeList = stores;
 
@@ -104,8 +108,9 @@ export default function TimeHistory() {
     setExporting(false);
   }
 
-  // Funcionários comuns (apenas bater ponto) não veem histórico nem fotos
-  if (user && !canEdit) return null;
+  // Funcionários "só ponto" (can_view_history=false) nunca veem histórico nem fotos.
+  // Aguarda o user carregar para evitar flash de dados antes do bloqueio.
+  if (!user || !canView) return null;
 
   return (
     <div className="space-y-6">
