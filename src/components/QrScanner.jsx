@@ -19,23 +19,53 @@ export default function QrScanner({ onScan }) {
   useEffect(() => {
     let live = true;
 
+    function isFrontStream(stream) {
+      const track = stream.getVideoTracks()[0];
+      const fm = track && track.getSettings && track.getSettings().facingMode;
+      return fm === "user";
+    }
+
+    async function tryConstraints(opts) {
+      try {
+        const s = await navigator.mediaDevices.getUserMedia(opts);
+        return s;
+      } catch {
+        return null;
+      }
+    }
+
     async function getStream() {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         throw new Error("unsupported");
       }
-      // Camera traseira em resolucao media — alta resolucao deixa o jsQR lento
-      const constraints = [
-        { video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
-        { video: { facingMode: "environment" }, audio: false },
-        { video: true, audio: false },
-      ];
-      for (const opts of constraints) {
-        try {
-          return await navigator.mediaDevices.getUserMedia(opts);
-        } catch (e) {
-          if (opts === constraints[constraints.length - 1]) throw e;
+      // 1) Forca a traseira (exact). Em alguns Android o "ideal" e ignorado e
+      //    a frontal abre no lugar — o exact obriga a tras, se existir.
+      let s = await tryConstraints({ video: { facingMode: { exact: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      if (s && !isFrontStream(s)) return s;
+      if (s) { s.getTracks().forEach((t) => t.stop()); s = null; }
+
+      // 2) Preferencia pela traseira (ideal) — dispositivos que rejeitam o exact.
+      s = await tryConstraints({ video: { facingMode: { ideal: "environment" } }, audio: false });
+      if (s && !isFrontStream(s)) return s;
+      if (s) { s.getTracks().forEach((t) => t.stop()); s = null; }
+
+      // 3) Enumera dispositivos e escolhe a tras pelo label (alguns Android nao
+      //    respeitam facingMode, mas respeitam deviceId).
+      try {
+        const devs = await navigator.mediaDevices.enumerateDevices();
+        const cams = devs.filter((d) => d.kind === "videoinput" && d.deviceId);
+        const back = cams.find((d) => /back|rear|traseira|environment|traseir/i.test(d.label) && !/front|frente|selfie|frontal/i.test(d.label))
+          || cams.find((d) => !/front|frente|selfie|frontal/i.test(d.label));
+        if (back) {
+          s = await tryConstraints({ video: { deviceId: { exact: back.deviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+          if (s) return s;
         }
-      }
+      } catch {}
+
+      // 4) Ultima alternativa: qualquer camera.
+      s = await tryConstraints({ video: true, audio: false });
+      if (s) return s;
+      throw new Error("no_camera");
     }
 
     async function start() {
