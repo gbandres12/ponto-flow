@@ -386,7 +386,7 @@ export default function PunchWizard() {
       )}
       {result?.success && (
         <div className="flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-sm text-emerald-400">
-          <span className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> {meta.label} registrada com sucesso!</span>
+          <span className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> {punchMeta(result.punchType).label} registrada com sucesso!</span>
           <button onClick={fullRestart} className="text-xs text-emerald-300 hover:text-white px-2 py-2 rounded-lg hover:bg-[hsl(0_0%_10%)] min-h-[44px]">Novo registro</button>
         </div>
       )}
