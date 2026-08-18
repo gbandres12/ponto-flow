@@ -44,6 +44,22 @@
     "exit_time": {
       "type": "string"
     },
+    "adjustment_reason": {
+      "type": "string",
+      "enum": [
+        "system_test",
+        "employee_forgot",
+        "registry_error",
+        "equipment_failure",
+        "qr_not_read",
+        "manager_delay",
+        "health_absence",
+        "bank_compensation",
+        "training",
+        "external_meeting",
+        "other"
+      ]
+    },
     "reason": {
       "type": "string"
     }

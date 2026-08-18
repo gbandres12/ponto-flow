@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
 import { Loader2, X, Trash2, Pencil, Clock, ShieldOff } from "lucide-react";
+import ReasonPicker from "@/components/ReasonPicker";
+import { expectedHoursForDay } from "@/lib/hourBankCalc";
 
 function toMin(t) {
   if (!t) return null;
@@ -37,6 +39,7 @@ export default function DayJustifyDialog({ employee, store, date, existing, onCl
   const [exitTime, setExitTime] = useState(existing?.exit_time || "");
   const [hours, setHours] = useState(String(existing?.hours ?? 8));
   const [reason, setReason] = useState(existing?.reason || "");
+  const [reasonKey, setReasonKey] = useState(existing?.adjustment_reason || "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -49,6 +52,7 @@ export default function DayJustifyDialog({ employee, store, date, existing, onCl
     setExitTime(existing?.exit_time || "");
     setHours(String(existing?.hours ?? 8));
     setReason(existing?.reason || "");
+    setReasonKey(existing?.adjustment_reason || "");
     setError("");
   }, [existing, date]);
 
@@ -65,6 +69,8 @@ export default function DayJustifyDialog({ employee, store, date, existing, onCl
   const computedHours = kind === "worked" ? computeHoursFromTimes(entryTime, lunchOut, lunchIn, exitTime) : null;
 
   async function handleSave() {
+    if (!reasonKey) { setError("Selecione um motivo para a alteração."); return; }
+    if (reasonKey === "other" && !reason.trim()) { setError("Descreva o motivo da alteração."); return; }
     setSaving(true);
     setError("");
     try {
@@ -84,6 +90,7 @@ export default function DayJustifyDialog({ employee, store, date, existing, onCl
         lunch_out_time: kind === "worked" ? lunchOut || null : null,
         lunch_in_time: kind === "worked" ? lunchIn || null : null,
         exit_time: kind === "worked" ? exitTime || null : null,
+        adjustment_reason: reasonKey,
         reason: reason.trim(),
       };
       if (existing?.id) {
@@ -114,7 +121,7 @@ export default function DayJustifyDialog({ employee, store, date, existing, onCl
 
   const dateLabel = new Date(date + "T00:00").toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
   const suspended = kind === "justified_absence" || kind === "ferias";
-  const expectedHours = Number(store?.daily_hours) > 0 ? Number(store.daily_hours) : 8;
+  const expectedHours = expectedHoursForDay(store, new Date(date + "T00:00").getDay());
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm" onClick={onClose}>
@@ -181,16 +188,14 @@ export default function DayJustifyDialog({ employee, store, date, existing, onCl
             </div>
           )}
 
-          <div>
-            <label className="text-xs text-[hsl(0_0%_63.9%)] mb-1.5 block">Motivo / observação</label>
-            <textarea
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              rows={2}
-              placeholder={kind === "worked" ? "Ex.: batia ponto na ficha manual" : kind === "ferias" ? "Ex.: férias gozadas" : "Ex.: falta justificada conforme ficha de ponto"}
-              className="w-full px-3 py-2.5 rounded-xl bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-sm placeholder:text-[hsl(0_0%_45%)] focus:outline-none focus:border-indigo-500 resize-none"
-            />
-          </div>
+          <ReasonPicker
+            label="Motivo da alteração *"
+            reasonKey={reasonKey}
+            onKeyChange={setReasonKey}
+            text={reason}
+            onTextChange={setReason}
+            textPlaceholder={kind === "worked" ? 'Detalhe a correção (obrigatório para "Outro")' : "Ex.: férias gozadas / falta justificada conforme ficha"}
+          />
 
           {error && <div className="text-xs text-rose-400">{error}</div>}
 
@@ -209,7 +214,7 @@ export default function DayJustifyDialog({ employee, store, date, existing, onCl
             </button>
             <button
               onClick={handleSave}
-              disabled={saving || (kind === "worked" && computedHours == null)}
+              disabled={saving || (kind === "worked" && computedHours == null) || !reasonKey || (reasonKey === "other" && !reason.trim())}
               className="flex-1 px-4 py-2.5 rounded-xl bg-indigo-500 text-white text-sm font-medium hover:bg-indigo-400 disabled:opacity-50 transition-colors min-h-[44px] flex items-center justify-center gap-2"
             >
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : "Salvar"}

@@ -4,6 +4,7 @@ import { MapPin, CheckCircle2, Search, Clock, Download, Loader2, X, User, Store,
 import { exportHistoryReport } from "@/lib/historyExport";
 import { useAuth } from "@/lib/AuthContext";
 import PunchEditDialog from "@/components/PunchEditDialog";
+import ReasonPicker from "@/components/ReasonPicker";
 import MissingPunches from "@/components/MissingPunches";
 import { punchMeta, CHIP_COLOR } from "@/lib/punchTypes";
 import { Image } from "@/components/ui/image";
@@ -35,6 +36,8 @@ export default function TimeHistory() {
   const [photoView, setPhotoView] = useState(null);
   const [editing, setEditing] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+  const [deleteReason, setDeleteReason] = useState("");
+  const [deleteReasonText, setDeleteReasonText] = useState("");
   const [view, setView] = useState("records");
   const [period, setPeriod] = useState("day");
   const [periodDate, setPeriodDate] = useState(todayStr());
@@ -46,10 +49,13 @@ export default function TimeHistory() {
   const canEdit = isManager;
 
   async function handleDelete(id) {
+    if (!deleteReason || (deleteReason === "other" && !deleteReasonText.trim())) return;
     try {
       await base44.entities.PunchRecord.delete(id);
       setRecords((prev) => prev.filter((r) => r.id !== id));
       setDeletingId(null);
+      setDeleteReason("");
+      setDeleteReasonText("");
     } catch {
       setDeletingId(null);
     }
@@ -379,11 +385,21 @@ export default function TimeHistory() {
                 <div className="text-xs text-[hsl(0_0%_63.9%)] mt-0.5">Esta ação não pode ser desfeita.</div>
               </div>
             </div>
+            <div className="mb-4">
+              <ReasonPicker
+                label="Motivo da exclusão *"
+                reasonKey={deleteReason}
+                onKeyChange={setDeleteReason}
+                text={deleteReasonText}
+                onTextChange={setDeleteReasonText}
+                textPlaceholder='Detalhe a exclusão (obrigatório para "Outro")'
+              />
+            </div>
             <div className="flex gap-2">
-              <button onClick={() => setDeletingId(null)} className="flex-1 px-4 py-2.5 rounded-xl bg-[hsl(0_0%_10%)] border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_14.9%)] transition-colors min-h-[44px]">
+              <button onClick={() => { setDeletingId(null); setDeleteReason(""); setDeleteReasonText(""); }} className="flex-1 px-4 py-2.5 rounded-xl bg-[hsl(0_0%_10%)] border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_14.9%)] transition-colors min-h-[44px]">
                 Cancelar
               </button>
-              <button onClick={() => handleDelete(deletingId)} className="flex-1 px-4 py-2.5 rounded-xl bg-rose-500 text-white text-sm font-medium hover:bg-rose-400 transition-colors min-h-[44px]">
+              <button onClick={() => handleDelete(deletingId)} disabled={!deleteReason || (deleteReason === "other" && !deleteReasonText.trim())} className="flex-1 px-4 py-2.5 rounded-xl bg-rose-500 text-white text-sm font-medium hover:bg-rose-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors min-h-[44px]">
                 Excluir
               </button>
             </div>

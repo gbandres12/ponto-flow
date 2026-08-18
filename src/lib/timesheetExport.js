@@ -1,5 +1,7 @@
 import jsPDF from "jspdf";
-import { computeEmployeeDays } from "@/lib/hourBankCalc";
+import { computeEmployeeDays, expectedHoursForDay } from "@/lib/hourBankCalc";
+import { punchMeta } from "@/lib/punchTypes";
+import { reasonDisplay } from "@/lib/adjustmentReasons";
 
 function fmtTime(ts) {
   if (!ts) return "";
@@ -39,16 +41,20 @@ export function buildDailyMap(punches) {
   return map;
 }
 
-// Horas extras em minutos (trabalhado - 8h), ou null se faltam marcações
-export function overtimeMinutes(dp) {
+// Horas extras em minutos (trabalhado - jornada esperada do dia), ou null se faltam marcações.
+// Usa a jornada semanal configurada na loja (weekly_schedule) em vez de 8h fixo, respeitando
+// frações de 30 min e a compensação de sábado. Quando store/dow não são informados (ex.: relatório
+// do Histórico), cai no fallback de 8h — comportamento anterior mantido.
+export function overtimeMinutes(dp, store, dow) {
   const e1 = dp.entry, s1 = dp.lunch_out, e2 = dp.lunch_in, s2 = dp.exit;
+  const expectedMin = expectedHoursForDay(store, dow) * 60;
   if (e1 && s1 && e2 && s2) {
     const worked = (s1 - e1) + (s2 - e2);
-    const extra = worked / 60000 - 8 * 60;
+    const extra = worked / 60000 - expectedMin;
     return extra > 0 ? extra : 0;
   }
   if (e1 && s2 && !s1 && !e2) {
-    const extra = (s2 - e1) / 60000 - 8 * 60;
+    const extra = (s2 - e1) / 60000 - expectedMin;
     return extra > 0 ? extra : 0;
   }
   return null;
@@ -177,7 +183,7 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
     const dp = daily[dstr] || {};
-    const extra = overtimeMinutes(dp);
+    const extra = overtimeMinutes(dp, store, dow);
     if (extra) totalExtraMin += extra;
     totalWorkedMin += workedMinutes(dp) || 0;
     const vals = {
@@ -280,6 +286,69 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
   doc.text("Cálculo automático: hora normal = salário efetivo ÷ 220h · hora extra = hora normal × 1,5", m, H - 6);
+
+  // ---- Seção de alterações no rodapé do extrato (ajustes de dia + edições de marcação) ----
+  const DAY_ADJ_KIND_LABEL = {
+    worked: "Trabalhado",
+    justified_absence: "Falta justificada",
+    ferias: "Férias",
+    other: "Outro",
+  };
+  const alteracoes = [];
+  (adjustments || []).forEach((a) => {
+    if (!a.date || a.date < periodStart || a.date > periodEnd) return;
+    alteracoes.push({
+      date: a.date,
+      tipo: `Ajuste de dia — ${DAY_ADJ_KIND_LABEL[a.kind] || a.kind}`,
+      motivo: reasonDisplay(a.adjustment_reason, a.reason),
+    });
+  });
+  (punches || []).forEach((p) => {
+    if (!p.edit_reason_key) return;
+    const d = p.work_date || (p.timestamp || "").slice(0, 10);
+    if (d < periodStart || d > periodEnd) return;
+    alteracoes.push({
+      date: d,
+      tipo: `Edição de marcação — ${punchMeta(p.punch_type).label}`,
+      motivo: reasonDisplay(p.edit_reason_key, p.edit_reason),
+    });
+  });
+  alteracoes.sort((a, b) => a.date.localeCompare(b.date));
+
+  if (alteracoes.length > 0) {
+    doc.addPage();
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(14);
+    doc.text("ALTERAÇÕES REGISTRADAS NO PERÍODO", W / 2, m + 5, { align: "center" });
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.text(`Período: ${periodText(year, month)}`, m, m + 11);
+    let ay = m + 18;
+    const colDate = m, colTipo = m + 38, motivoX = m + 120;
+    const motivoW = m + cw - motivoX;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8);
+    doc.text("DATA", colDate, ay);
+    doc.text("TIPO", colTipo, ay);
+    doc.text("MOTIVO", motivoX, ay);
+    doc.setDrawColor(120);
+    doc.line(m, ay + 1.5, m + cw, ay + 1.5);
+    ay += 5;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    alteracoes.forEach((a) => {
+      const motivoLines = doc.splitTextToSize(a.motivo || "—", motivoW - 2);
+      const tipoLines = doc.splitTextToSize(a.tipo, motivoX - colTipo - 2);
+      const rowH = Math.max(5, Math.max(motivoLines.length, tipoLines.length) * 3.6);
+      if (ay + rowH > H - m) { doc.addPage(); ay = m + 5; }
+      doc.text(a.date.split("-").reverse().join("/"), colDate, ay);
+      doc.text(tipoLines, colTipo, ay);
+      doc.text(motivoLines, motivoX, ay);
+      ay += rowH;
+      doc.setDrawColor(225);
+      doc.line(m, ay, m + cw, ay);
+    });
+  }
 
   const name = (employee?.full_name || "funcionario").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   doc.save(`controle-frequencia-${name}-${year}-${pad(month + 1)}.pdf`);

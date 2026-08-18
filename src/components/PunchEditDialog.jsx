@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { Loader2, X, Save, AlertTriangle } from "lucide-react";
 import { punchMeta } from "@/lib/punchTypes";
+import ReasonPicker from "@/components/ReasonPicker";
 
 function toLocalInput(iso) {
   if (!iso) return "";
@@ -12,6 +13,8 @@ function toLocalInput(iso) {
 
 export default function PunchEditDialog({ record, onClose, onSaved }) {
   const [value, setValue] = useState(toLocalInput(record?.timestamp));
+  const [reasonKey, setReasonKey] = useState("");
+  const [reasonText, setReasonText] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -20,6 +23,8 @@ export default function PunchEditDialog({ record, onClose, onSaved }) {
 
   async function save() {
     if (!value) return;
+    if (!reasonKey) { setError("Selecione um motivo para a alteração."); return; }
+    if (reasonKey === "other" && !reasonText.trim()) { setError("Descreva o motivo da alteração."); return; }
     setSaving(true);
     setError("");
     try {
@@ -27,6 +32,8 @@ export default function PunchEditDialog({ record, onClose, onSaved }) {
       const updated = await base44.entities.PunchRecord.update(record.id, {
         timestamp: iso,
         work_date: iso.slice(0, 10),
+        edit_reason_key: reasonKey,
+        edit_reason: reasonText.trim(),
       });
       onSaved && onSaved(updated || { ...record, timestamp: iso, work_date: iso.slice(0, 10) });
       onClose && onClose();
@@ -59,6 +66,17 @@ export default function PunchEditDialog({ record, onClose, onSaved }) {
           className="mt-1.5 w-full px-4 py-2.5 rounded-xl bg-[hsl(0_0%_3.9%)] border border-[hsl(0_0%_14.9%)] text-sm focus:outline-none focus:border-indigo-500"
         />
 
+        <div className="mt-4">
+          <ReasonPicker
+            label="Motivo da alteração *"
+            reasonKey={reasonKey}
+            onKeyChange={setReasonKey}
+            text={reasonText}
+            onTextChange={setReasonText}
+            textPlaceholder='Detalhe a correção (obrigatório para "Outro")'
+          />
+        </div>
+
         {error && (
           <div className="mt-3 flex items-center gap-1.5 text-xs text-rose-400">
             <AlertTriangle className="w-3.5 h-3.5" /> {error}
@@ -67,7 +85,7 @@ export default function PunchEditDialog({ record, onClose, onSaved }) {
 
         <button
           onClick={save}
-          disabled={saving || !value}
+          disabled={saving || !value || !reasonKey || (reasonKey === "other" && !reasonText.trim())}
           className="mt-4 w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-indigo-500 text-white text-sm font-semibold hover:bg-indigo-400 disabled:opacity-50 transition-colors min-h-[44px]"
         >
           {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
