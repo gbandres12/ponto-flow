@@ -47,6 +47,9 @@ export default function TimeHistory() {
   // "Só ponto" (can_view_history=false) nunca vê histórico; "+Histórico" vê, mas não edita.
   const canView = isManager || user?.data?.can_view_history === true;
   const canEdit = isManager;
+  // Funcionário "+Histórico": vê marcações da(s) sua(s) loja(s), sem foto facial.
+  const isEmployeeView = canView && !isManager;
+  const myStoreIds = user?.data?.store_ids || [];
 
   async function handleDelete(id) {
     if (!deleteReason || (deleteReason === "other" && !deleteReasonText.trim())) return;
@@ -77,7 +80,14 @@ export default function TimeHistory() {
     })();
   }, [user, canView]);
 
-  const storeList = stores;
+  const storeList = isEmployeeView ? stores.filter((s) => myStoreIds.includes(s.id)) : stores;
+
+  // Funcionário: travar o seletor na primeira loja vinculada (sem opção "Todas").
+  useEffect(() => {
+    if (isEmployeeView && storeFilter === "all" && storeList.length > 0) {
+      setStoreFilter(storeList[0].id);
+    }
+  }, [isEmployeeView, storeFilter, storeList]);
 
   const range = useMemo(() => computeRange(period, periodDate), [period, periodDate]);
 
@@ -215,12 +225,14 @@ export default function TimeHistory() {
           {storeList.length > 0 && (
             <div className="flex flex-wrap gap-2 items-center">
               <span className="text-xs text-[hsl(0_0%_63.9%)] flex items-center gap-1.5"><Store className="w-3.5 h-3.5" /> Loja:</span>
-              <button
-                onClick={() => setStoreFilter("all")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${storeFilter === "all" ? "bg-indigo-500 text-white" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white"}`}
-              >
-                Todas
-              </button>
+              {!isEmployeeView && (
+                <button
+                  onClick={() => setStoreFilter("all")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${storeFilter === "all" ? "bg-indigo-500 text-white" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white"}`}
+                >
+                  Todas
+                </button>
+              )}
               {storeList.map((s) => (
                 <button
                   key={s.id}
@@ -247,12 +259,14 @@ export default function TimeHistory() {
           {storeList.length > 0 && (
             <>
               <span className="text-xs text-[hsl(0_0%_63.9%)] flex items-center gap-1.5 ml-2"><Store className="w-3.5 h-3.5" /> Loja:</span>
-              <button
-                onClick={() => setStoreFilter("all")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${storeFilter === "all" ? "bg-indigo-500 text-white" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white"}`}
-              >
-                Todas
-              </button>
+              {!isEmployeeView && (
+                <button
+                  onClick={() => setStoreFilter("all")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${storeFilter === "all" ? "bg-indigo-500 text-white" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white"}`}
+                >
+                  Todas
+                </button>
+              )}
               {storeList.map((s) => (
                 <button
                   key={s.id}
@@ -286,7 +300,7 @@ export default function TimeHistory() {
               <div className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] divide-y divide-[hsl(0_0%_10%)] overflow-hidden">
                 {recs.map((r) => (
                   <div key={r.id} className="flex flex-wrap items-center gap-3 sm:gap-4 p-4 hover:bg-[hsl(0_0%_10%)] transition-colors">
-                    {r.photo_url ? (
+                    {r.photo_url && !isEmployeeView ? (
                       <button onClick={() => setPhotoView(r)} className="w-12 h-12 rounded-xl overflow-hidden border border-[hsl(0_0%_14.9%)] shrink-0 hover:border-indigo-500 transition-colors">
                         <Image src={r.photo_url} alt="Foto facial" className="w-full h-full" fittingType="fill" />
                       </button>
