@@ -4,10 +4,14 @@ import { useAuth } from "@/lib/AuthContext";
 import {
   Hourglass, TrendingUp, TrendingDown, Store, ArrowLeft, Loader2,
   Download, Pencil, UserX, Plane, FileText, ClipboardCheck, CalendarOff, Check, Lock,
+  AlertCircle, ChevronDown, Plus,
 } from "lucide-react";
-import { computeEmployeeDays, periodRange, DAY_STATUS } from "@/lib/hourBankCalc";
+import { computeEmployeeDays, periodRange, DAY_STATUS, incompletePunchDaysForEmployee } from "@/lib/hourBankCalc";
 import { exportFrequencySheet } from "@/lib/timesheetExport";
+import { punchMeta, PUNCH_SEQUENCE } from "@/lib/punchTypes";
 import DayJustifyDialog from "@/components/DayJustifyDialog";
+import PunchEditDialog from "@/components/PunchEditDialog";
+import PunchAddDialog from "@/components/PunchAddDialog";
 
 function todayStr() { return new Date().toISOString().slice(0, 10); }
 function monthStr() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
@@ -52,6 +56,9 @@ export default function HourBank() {
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState(null);
   const [justify, setJustify] = useState(null); // { employee, date, existing }
+  const [expandedDate, setExpandedDate] = useState(null);
+  const [editingPunch, setEditingPunch] = useState(null);
+  const [addingPunch, setAddingPunch] = useState(null); // { employee, date, punchType }
 
   const today = new Date();
 
@@ -89,7 +96,8 @@ export default function HourBank() {
           employee: emp, store, punches, absences, vacations, adjustments,
           start: range.start, end: range.end, today,
         });
-        return { emp, store, ...res };
+        const incomplete = incompletePunchDaysForEmployee(punches, emp.id, range.start, range.end);
+        return { emp, store, ...res, incomplete };
       });
   }, [employees, punches, absences, vacations, adjustments, stores, range]);
 
@@ -111,6 +119,17 @@ export default function HourBank() {
       return [saved, ...prev];
     });
     setJustify(null);
+  }
+
+  function onPunchChanged(rec) {
+    setPunches((prev) => {
+      const idx = prev.findIndex((p) => p.id === rec.id);
+      if (idx >= 0) { const next = [...prev]; next[idx] = rec; return next; }
+      return [...prev, rec];
+    });
+    setEditingPunch(null);
+    setAddingPunch(null);
+    setExpandedDate(null);
   }
 
   function handleExport(s) {
@@ -181,38 +200,91 @@ export default function HourBank() {
             const Icon = STATUS_ICON[d.status];
             const dateObj = new Date(d.date + "T00:00");
             const existing = adjustments.find((a) => a.employee_id === selected.emp.id && a.date === d.date);
+            const dayPunches = punches.filter((p) => p.employee_id === selected.emp.id && (p.work_date || (p.timestamp || "").slice(0, 10)) === d.date);
+            const hasPunches = dayPunches.length > 0;
+            const isOpen = expandedDate === d.date;
             return (
-              <div key={d.date} className="flex flex-wrap items-center gap-3 p-4 hover:bg-[hsl(0_0%_10%)] transition-colors">
-                <div className="w-10 h-10 rounded-xl bg-[hsl(0_0%_10%)] flex items-center justify-center shrink-0">
-                  <Icon className="w-4 h-4 text-[hsl(0_0%_63.9%)]" />
-                </div>
-                <div className="flex-1 min-w-[140px]">
-                  <div className="text-sm font-medium">{dateObj.toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" })}</div>
-                  {d.note && <div className="text-xs text-[hsl(0_0%_63.9%)] truncate max-w-[260px]">{d.note}</div>}
-                </div>
-                <span className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-lg border shrink-0 ${STATUS_CHIP[d.status]}`}>
-                  {STATUS_LABEL[d.status]}
-                </span>
-                <div className="text-right shrink-0 w-20">
-                  {d.status === "trabalhado" || d.status === "ajustado" ? (
-                    <>
-                      <div className="text-sm font-medium tabular-nums">{d.hours.toFixed(1)}h</div>
-                      <div className={`text-[11px] tabular-nums ${d.balance >= 0 ? "text-emerald-400" : "text-rose-400"}`}>{d.balance >= 0 ? "+" : ""}{d.balance.toFixed(1)}h</div>
-                    </>
-                  ) : d.status === "falta" ? (
-                    <div className="text-sm font-medium tabular-nums text-rose-400">{d.balance.toFixed(1)}h</div>
-                  ) : (
-                    <div className="text-xs text-[hsl(0_0%_45%)]">—</div>
+              <div key={d.date} className={isOpen ? "bg-[hsl(0_0%_10%)]" : ""}>
+                <div
+                  className={`flex flex-wrap items-center gap-3 p-4 transition-colors ${hasPunches ? "cursor-pointer hover:bg-[hsl(0_0%_10%)]" : ""}`}
+                  onClick={hasPunches ? () => setExpandedDate(isOpen ? null : d.date) : undefined}
+                >
+                  <div className="w-10 h-10 rounded-xl bg-[hsl(0_0%_10%)] flex items-center justify-center shrink-0">
+                    <Icon className="w-4 h-4 text-[hsl(0_0%_63.9%)]" />
+                  </div>
+                  <div className="flex-1 min-w-[140px]">
+                    <div className="text-sm font-medium flex items-center gap-1.5">
+                      {dateObj.toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" })}
+                      {hasPunches && <ChevronDown className={`w-3.5 h-3.5 text-[hsl(0_0%_63.9%)] transition-transform ${isOpen ? "rotate-180" : ""}`} />}
+                    </div>
+                    {d.note && <div className="text-xs text-[hsl(0_0%_63.9%)] truncate max-w-[260px]">{d.note}</div>}
+                  </div>
+                  <span className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-lg border shrink-0 ${STATUS_CHIP[d.status]}`}>
+                    {STATUS_LABEL[d.status]}
+                  </span>
+                  <div className="text-right shrink-0 w-20">
+                    {d.status === "trabalhado" || d.status === "ajustado" ? (
+                      <>
+                        <div className="text-sm font-medium tabular-nums">{d.hours.toFixed(1)}h</div>
+                        <div className={`text-[11px] tabular-nums ${d.balance >= 0 ? "text-emerald-400" : "text-rose-400"}`}>{d.balance >= 0 ? "+" : ""}{d.balance.toFixed(1)}h</div>
+                      </>
+                    ) : d.status === "falta" ? (
+                      <div className="text-sm font-medium tabular-nums text-rose-400">{d.balance.toFixed(1)}h</div>
+                    ) : (
+                      <div className="text-xs text-[hsl(0_0%_45%)]">—</div>
+                    )}
+                  </div>
+                  {canEdit && (
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setJustify({ employee: selected.emp, date: d.date, existing: existing || null }); }}
+                      title="Ajustar / justificar dia"
+                      className="w-9 h-9 rounded-lg bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500/20 flex items-center justify-center transition-colors shrink-0"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
                   )}
                 </div>
-                {canEdit && (
-                  <button
-                    onClick={() => setJustify({ employee: selected.emp, date: d.date, existing: existing || null })}
-                    title="Ajustar / justificar dia"
-                    className="w-9 h-9 rounded-lg bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500/20 flex items-center justify-center transition-colors shrink-0"
-                  >
-                    <Pencil className="w-4 h-4" />
-                  </button>
+
+                {isOpen && hasPunches && (
+                  <div className="px-4 pb-4 pl-16 space-y-1.5">
+                    {PUNCH_SEQUENCE.map((pt) => {
+                      const rec = dayPunches.find((p) => p.punch_type === pt);
+                      const meta = punchMeta(pt);
+                      const time = rec ? new Date(rec.timestamp).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : null;
+                      return (
+                        <div key={pt} className="flex items-center gap-3 rounded-lg bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] px-3 py-2">
+                          <span className="text-xs text-[hsl(0_0%_63.9%)] w-28 shrink-0">{meta.label}</span>
+                          {time ? (
+                            <>
+                              <span className="text-sm font-medium tabular-nums flex-1">{time}</span>
+                              {canEdit && (
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); setEditingPunch(rec); }}
+                                  title="Editar horário"
+                                  className="text-[11px] text-indigo-300 hover:text-indigo-200 px-2 py-1 rounded-md hover:bg-indigo-500/10 transition-colors min-h-[32px]"
+                                >
+                                  Editar
+                                </button>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              <span className="text-xs text-amber-400 flex-1">— faltante</span>
+                              {canEdit && (
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); setAddingPunch({ employee: selected.emp, date: d.date, punchType: pt }); }}
+                                  title="Adicionar marcação"
+                                  className="text-[11px] text-amber-300 hover:text-amber-200 px-2 py-1 rounded-md hover:bg-amber-500/10 transition-colors min-h-[32px] flex items-center gap-1"
+                                >
+                                  <Plus className="w-3 h-3" /> Adicionar
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
             );
@@ -227,6 +299,24 @@ export default function HourBank() {
             existing={justify.existing}
             onClose={() => setJustify(null)}
             onSaved={onJustifySaved}
+          />
+        )}
+
+        {editingPunch && (
+          <PunchEditDialog
+            record={editingPunch}
+            onClose={() => setEditingPunch(null)}
+            onSaved={onPunchChanged}
+          />
+        )}
+        {addingPunch && (
+          <PunchAddDialog
+            employee={addingPunch.employee}
+            store={selected.store}
+            date={addingPunch.date}
+            punchType={addingPunch.punchType}
+            onClose={() => setAddingPunch(null)}
+            onSaved={onPunchChanged}
           />
         )}
       </div>
@@ -311,8 +401,9 @@ export default function HourBank() {
                   {s.balance >= 0 ? "+" : ""}{s.balance.toFixed(1)}h
                 </div>
               </div>
-              <div className="flex items-center gap-3 text-[11px]">
+              <div className="flex items-center gap-3 text-[11px] flex-wrap">
                 <span className="text-emerald-400">{s.workedDays} trab.</span>
+                {s.incomplete > 0 && <span className="text-amber-400 flex items-center gap-0.5"><AlertCircle className="w-3 h-3" /> {s.incomplete} batida(s) faltante(s)</span>}
                 {s.faltas > 0 && <span className="text-rose-400 flex items-center gap-0.5"><UserX className="w-3 h-3" /> {s.faltas} falta(s)</span>}
                 {s.justificados > 0 && <span className="text-sky-400">{s.justificados} justif.</span>}
               </div>

@@ -192,3 +192,22 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
 
   return { days, balance, workedDays, faltas, justificados, expected: weeklyExpectedHours(store) };
 }
+
+// Dias do período (para um funcionário) com conjunto de batidas incompleto:
+// tem ao menos uma batida mas faltam tipos de entry/lunch_out/lunch_in/exit.
+export function incompletePunchDaysForEmployee(punches, employeeId, start, end) {
+  const byDate = {};
+  punches.forEach((p) => {
+    if (p.employee_id !== employeeId) return;
+    const d = p.work_date || (p.timestamp || "").slice(0, 10);
+    if (!d || d < start || d > end) return;
+    (byDate[d] = byDate[d] || new Set()).add(p.punch_type);
+  });
+  const required = ["entry", "lunch_out", "lunch_in", "exit"];
+  let count = 0;
+  Object.values(byDate).forEach((types) => {
+    if (types.size === 0) return;
+    if (required.some((t) => !types.has(t))) count++;
+  });
+  return count;
+}
