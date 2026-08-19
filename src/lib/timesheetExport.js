@@ -17,6 +17,19 @@ function fmtDuration(min) {
   return `${pad(h)}:${pad(m)}`;
 }
 
+// Motivo exibido no extrato para dias sem marcação (espelha o banco de horas).
+function emptyDayLabel(st) {
+  if (!st) return "";
+  switch (st.status) {
+    case "folga": return "Folga";
+    case "ferias": return st.note || "Férias";
+    case "atestado": return st.note ? `Atestado — ${st.note}` : "Atestado";
+    case "justificado": return st.note ? `Falta justificada — ${st.note}` : "Falta justificada";
+    case "falta": return "Falta";
+    default: return "";
+  }
+}
+
 function periodText(year, month) {
   const days = new Date(year, month + 1, 0).getDate();
   const mm = pad(month + 1);
@@ -108,10 +121,12 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
   // trabalhado/ajustado contam horas, falta debita jornada, férias/atestado/folga são excluídos.
   const periodStart = `${year}-${pad(month + 1)}-01`;
   const periodEnd = `${year}-${pad(month + 1)}-${pad(daysInMonth)}`;
-  const { balance: periodBalance } = computeEmployeeDays({
+  const { balance: periodBalance, days: periodDays } = computeEmployeeDays({
     employee, store, punches, absences: absences || [], vacations: vacations || [], adjustments,
     start: periodStart, end: periodEnd, today: new Date(),
   });
+  const dayStatus = {};
+  periodDays.forEach((d) => { dayStatus[d.date] = d; });
   const saldoStr = `${periodBalance >= 0 ? "+" : ""}${periodBalance.toFixed(1)}h`;
 
   doc.setFont("helvetica", "bold");
@@ -196,7 +211,16 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
     };
     cols.forEach((c, i) => {
       if (c.key === "ass") {
-        if (isSunday) doc.text("Domingo", xs[i] + 1.5, ry + rowH2 / 2 + 0.5, { baseline: "middle" });
+        const st = dayStatus[dstr];
+        let text = st ? emptyDayLabel(st) : "";
+        if (!text && isSunday) text = "Domingo";
+        if (text) {
+          doc.setFont("helvetica", "normal");
+          doc.setFontSize(7);
+          const colW = xs[i + 1] - xs[i] - 3;
+          const lines = doc.splitTextToSize(text, colW);
+          doc.text(lines[0] || text, xs[i] + 1.5, ry + rowH2 / 2 + 0.5, { baseline: "middle" });
+        }
       } else {
         doc.text(vals[c.key] || "", xs[i] + c.w / 2, ry + rowH2 / 2 + 0.5, { align: "center", baseline: "middle" });
       }
