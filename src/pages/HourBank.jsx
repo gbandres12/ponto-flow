@@ -22,6 +22,7 @@ function monthLabel(ym) {
 
 const STATUS_CHIP = {
   folga: "bg-slate-500/10 text-slate-400 border-slate-500/20",
+  folga_debitada: "bg-amber-500/10 text-amber-400 border-amber-500/20",
   ferias: "bg-indigo-500/10 text-indigo-400 border-indigo-500/20",
   atestado: "bg-amber-500/10 text-amber-400 border-amber-500/20",
   justificado: "bg-sky-500/10 text-sky-400 border-sky-500/20",
@@ -30,11 +31,11 @@ const STATUS_CHIP = {
   falta: "bg-rose-500/10 text-rose-400 border-rose-500/20",
 };
 const STATUS_ICON = {
-  folga: CalendarOff, ferias: Plane, atestado: FileText,
+  folga: CalendarOff, folga_debitada: CalendarOff, ferias: Plane, atestado: FileText,
   justificado: ClipboardCheck, trabalhado: Check, ajustado: Pencil, falta: UserX,
 };
 const STATUS_LABEL = {
-  folga: "Folga", ferias: "Férias", atestado: "Atestado",
+  folga: "Folga", folga_debitada: "Folga", ferias: "Férias", atestado: "Atestado",
   justificado: "Justificado", trabalhado: "Trabalhado", ajustado: "Ajustado", falta: "Falta",
 };
 

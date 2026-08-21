@@ -29,6 +29,7 @@ const KINDS = [
   { k: "worked", label: "Trabalhou", color: "emerald" },
   { k: "justified_absence", label: "Falta justificada", color: "sky" },
   { k: "ferias", label: "Férias", color: "indigo" },
+  { k: "folga", label: "Folga", color: "amber" },
 ];
 
 export default function DayJustifyDialog({ employee, store, date, existing, onClose, onSaved }) {
@@ -121,6 +122,7 @@ export default function DayJustifyDialog({ employee, store, date, existing, onCl
 
   const dateLabel = new Date(date + "T00:00").toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
   const suspended = kind === "justified_absence" || kind === "ferias";
+  const debited = kind === "folga";
   const expectedHours = expectedHoursForDay(store, new Date(date + "T00:00").getDay());
 
   return (
@@ -140,15 +142,16 @@ export default function DayJustifyDialog({ employee, store, date, existing, onCl
         </div>
 
         <div className="space-y-4">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-4 gap-2">
             {KINDS.map((k) => (
               <button
                 key={k.k}
                 onClick={() => setKind(k.k)}
-                className={`px-2 py-3 rounded-xl text-xs font-medium transition-colors min-h-[44px] ${
+                className={`px-1.5 py-3 rounded-xl text-xs font-medium transition-colors min-h-[44px] ${
                   kind === k.k
                     ? k.color === "emerald" ? "bg-emerald-500 text-white"
                       : k.color === "sky" ? "bg-sky-500 text-white"
+                      : k.color === "amber" ? "bg-amber-500 text-white"
                       : "bg-indigo-500 text-white"
                     : "bg-[hsl(0_0%_10%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white"
                 }`}
@@ -184,6 +187,16 @@ export default function DayJustifyDialog({ employee, store, date, existing, onCl
               <div className="text-xs text-sky-300">
                 <div className="font-medium">{kind === "ferias" ? "Férias — dia suspenso do cálculo" : "Falta justificada — dia suspenso do cálculo"}</div>
                 <div className="text-sky-400/80 mt-0.5">Não debita a jornada esperada de 8h no histórico da movimentação.</div>
+              </div>
+            </div>
+          )}
+
+          {debited && (
+            <div className="flex items-start gap-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 px-3 py-3">
+              <Clock className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
+              <div className="text-xs text-amber-300">
+                <div className="font-medium">Folga — debita a jornada esperada</div>
+                <div className="text-amber-400/80 mt-0.5">Debita a jornada esperada de {expectedHours}h no histórico da movimentação.</div>
               </div>
             </div>
           )}

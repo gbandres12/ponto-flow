@@ -24,6 +24,7 @@
         "worked",
         "justified_absence",
         "ferias",
+        "folga",
         "other"
       ],
       "default": "worked"

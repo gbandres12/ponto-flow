@@ -17,6 +17,7 @@ import { kindLabel } from "@/lib/leaveKinds";
 
 export const DAY_STATUS = {
   folga: "folga",
+  folga_debitada: "folga_debitada",
   ferias: "ferias",
   atestado: "atestado",
   justificado: "justificado",
@@ -165,6 +166,10 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
       } else if (adj.kind === "ferias") {
         status = DAY_STATUS.ferias;
         note = adj.reason || "Férias";
+      } else if (adj.kind === "folga") {
+        status = DAY_STATUS.folga_debitada;
+        balance = -expectedHours;
+        note = adj.reason || "Folga";
       } else {
         status = DAY_STATUS.justificado;
         note = adj.reason || "Falta justificada";
@@ -184,7 +189,7 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
     cursor.setDate(cursor.getDate() + 1);
   }
 
-  const counted = days.filter((d) => [DAY_STATUS.trabalhado, DAY_STATUS.ajustado, DAY_STATUS.falta].includes(d.status));
+  const counted = days.filter((d) => [DAY_STATUS.trabalhado, DAY_STATUS.ajustado, DAY_STATUS.falta, DAY_STATUS.folga_debitada].includes(d.status));
   const balance = counted.reduce((s, d) => s + d.balance, 0);
   const workedDays = days.filter((d) => d.status === DAY_STATUS.trabalhado || d.status === DAY_STATUS.ajustado).length;
   const faltas = days.filter((d) => d.status === DAY_STATUS.falta).length;

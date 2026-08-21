@@ -22,6 +22,7 @@ function emptyDayLabel(st) {
   if (!st) return "";
   switch (st.status) {
     case "folga": return "Folga";
+    case "folga_debitada": return st.note ? `Folga — ${st.note}` : "Folga";
     case "ferias": return st.note || "Férias";
     case "atestado": return st.note ? `Atestado — ${st.note}` : "Atestado";
     case "justificado": return st.note ? `Falta justificada — ${st.note}` : "Falta justificada";
