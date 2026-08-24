@@ -4,6 +4,7 @@ import { Loader2, Building2, Users, Wallet, Clock } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell } from "recharts";
 import { effectiveSalary } from "@/lib/salaryCalc";
 import { buildDailyMap, overtimeMinutes } from "@/lib/timesheetExport";
+import { fmtHoursHHmm } from "@/lib/hourFormat";
 
 const fmtMoney = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -119,7 +120,7 @@ export default function Payroll() {
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <StatCard icon={Wallet} label="Custo total da folha" value={fmtMoney(totalPayroll)} sub={`referente a ${monthLabel(month)}`} accent="indigo" />
-        <StatCard icon={Clock} label="Custo de horas extras" value={fmtMoney(totalOvertimeCost)} sub={`${totalExtraHours.toFixed(1)}h extras no mês`} accent="amber" />
+        <StatCard icon={Clock} label="Custo de horas extras" value={fmtMoney(totalOvertimeCost)} sub={`${fmtHoursHHmm(totalExtraHours)} extras no mês`} accent="amber" />
         <StatCard icon={Users} label="Funcionários na folha" value={activeRows.length} sub={`${byStore.length} loja(s)`} accent="emerald" />
       </div>
 
@@ -193,7 +194,7 @@ export default function Payroll() {
                   <td className="p-3 text-right tabular-nums">{fmtMoney(r.eff)}</td>
                   <td className="p-3 text-right tabular-nums">
                     <div className="text-amber-400">{fmtMoney(r.overtimeValue)}</div>
-                    <div className="text-[11px] text-[hsl(0_0%_45%)]">{r.overtimeHours.toFixed(1)}h</div>
+                    <div className="text-[11px] text-[hsl(0_0%_45%)]">{fmtHoursHHmm(r.overtimeHours)}</div>
                   </td>
                   <td className="p-3 text-right tabular-nums">{fmtMoney(r.transport + r.meal)}</td>
                   <td className="p-3 text-right tabular-nums font-medium">{fmtMoney(r.total)}</td>

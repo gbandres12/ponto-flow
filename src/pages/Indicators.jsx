@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import { computeEmployeeDays, periodRange } from "@/lib/hourBankCalc";
+import { fmtHoursHHmm } from "@/lib/hourFormat";
 import {
   BarChart3, Clock, UserX, FileCheck, Building2, Loader2, Store as StoreIcon, ChevronDown, ChevronRight, TrendingUp,
 } from "lucide-react";
@@ -15,9 +16,7 @@ function monthLabel(ym) {
   return new Date(y, m - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
 }
 function fmtHours(h) {
-  if (!h || h <= 0) return "0,0h";
-  const v = Math.round(h * 10) / 10;
-  return `${String(v).replace(".", ",")}h`;
+  return fmtHoursHHmm(h || 0);
 }
 
 export default function Indicators() {

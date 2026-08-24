@@ -1,0 +1,161 @@
+// Testes automatizados do cálculo de jornada/banco de horas/compensação.
+// Rodar via página /testes-calculo ou importando runAllTests().
+import {
+  dayWorkedMinutes,
+  expectedMinutesForDay,
+  weeklyExpectedMinutes,
+  computeEmployeeDays,
+} from "@/lib/hourBankCalc";
+import { minToHHmm, parseHHmm, decimalToMin, fmtHoursHHmm } from "@/lib/hourFormat";
+
+function assert(name, actual, expected) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  return { name, ok, actual, expected };
+}
+
+function mkPunch(type, date, time, empId = "e1") {
+  return { punch_type: type, timestamp: `${date}T${time}:00.000Z`, work_date: date, employee_id: empId };
+}
+
+// Jornada da loja estilo Ana Nina: seg-sex 8h, sábado 4h.
+function store8h() {
+  return {
+    weekly_schedule: {
+      sunday: { workday: false, expected_hours: 0 },
+      monday: { workday: true, expected_hours: 8 },
+      tuesday: { workday: true, expected_hours: 8 },
+      wednesday: { workday: true, expected_hours: 8 },
+      thursday: { workday: true, expected_hours: 8 },
+      friday: { workday: true, expected_hours: 8 },
+      saturday: { workday: true, expected_hours: 4 },
+    },
+  };
+}
+
+function store75() {
+  return {
+    weekly_schedule: {
+      sunday: { workday: false, expected_hours: 0 },
+      monday: { workday: true, expected_hours: 7.5 },
+      tuesday: { workday: true, expected_hours: 7.5 },
+      wednesday: { workday: true, expected_hours: 7.5 },
+      thursday: { workday: true, expected_hours: 7.5 },
+      friday: { workday: true, expected_hours: 7.5 },
+      saturday: { workday: true, expected_hours: 4 },
+    },
+  };
+}
+
+function runAllTests() {
+  const results = [];
+
+  // 1. 08:30-17:00 com 1h de intervalo (12:00-13:00) = 450 min = 07:30
+  const d1 = dayWorkedMinutes([
+    mkPunch("entry", "2026-08-17", "08:30"),
+    mkPunch("lunch_out", "2026-08-17", "12:00"),
+    mkPunch("lunch_in", "2026-08-17", "13:00"),
+    mkPunch("exit", "2026-08-17", "17:00"),
+  ]);
+  results.push(assert("08:30-17:00 c/ 1h intervalo = 450 min", d1, 450));
+
+  // 2. 5 dias de 450 min = 2250 min = 37:30 semanais
+  const weekPunches = [];
+  for (let i = 17; i <= 21; i++) {
+    const dd = String(i).padStart(2, "0");
+    weekPunches.push(mkPunch("entry", `2026-08-${dd}`, "08:30"));
+    weekPunches.push(mkPunch("lunch_out", `2026-08-${dd}`, "12:00"));
+    weekPunches.push(mkPunch("lunch_in", `2026-08-${dd}`, "13:00"));
+    weekPunches.push(mkPunch("exit", `2026-08-${dd}`, "17:00"));
+  }
+  let weekTotal = 0;
+  for (let i = 17; i <= 21; i++) {
+    const dd = String(i).padStart(2, "0");
+    weekTotal += dayWorkedMinutes(weekPunches.filter((p) => p.work_date === `2026-08-${dd}`));
+  }
+  results.push(assert("5 × 450 = 2250 min (37:30)", weekTotal, 2250));
+
+  // 3. Sábado 08:30-12:00 = 210 min = 03:30
+  const sat = dayWorkedMinutes([
+    mkPunch("entry", "2026-08-22", "08:30"),
+    mkPunch("exit", "2026-08-22", "12:00"),
+  ]);
+  results.push(assert("Sábado 08:30-12:00 = 210 min", sat, 210));
+
+  // 4. Intervalo de sábado 12:00-12:30 = 30 min (implícito: descontado do trabalhado)
+  const satFull = dayWorkedMinutes([
+    mkPunch("entry", "2026-08-22", "08:30"),
+    mkPunch("lunch_out", "2026-08-22", "12:00"),
+    mkPunch("lunch_in", "2026-08-22", "12:30"),
+    mkPunch("exit", "2026-08-22", "17:00"),
+  ]);
+  results.push(assert("Sábado 08:30-17:00 c/ intervalo 12:00-12:30 = 480 min", satFull, 480));
+
+  // 5. Compensação: semana com déficit de 150 min (5×-30) + sábado surplus 240 => excedente +90
+  const emp = { id: "e1" };
+  const punches = [...weekPunches,
+    mkPunch("entry", "2026-08-22", "08:30"),
+    mkPunch("lunch_out", "2026-08-22", "12:00"),
+    mkPunch("lunch_in", "2026-08-22", "12:30"),
+    mkPunch("exit", "2026-08-22", "17:00"),
+  ];
+  const res = computeEmployeeDays({
+    employee: emp, store: store8h(),
+    punches, absences: [], vacations: [], adjustments: [],
+    start: "2026-08-17", end: "2026-08-23", today: new Date("2026-08-23T23:59:00Z"),
+  });
+  // saldo semanal em minutos: -150 + 240 = +90
+  results.push(assert("Saldo semanal pós-compensação = 90 min", res.balanceMin, 90));
+  const satDay = res.days.find((d) => d.date === "2026-08-22");
+  results.push(assert("Sábado aplicou 150 min de compensação", satDay.compensationAppliedMin, 150));
+  results.push(assert("Sábado excedente = 90 min", satDay.balanceMin, 90));
+  // dias da semana ficam zerados (déficit abatido)
+  const tue = res.days.find((d) => d.date === "2026-08-18");
+  results.push(assert("Terça (déficit -30) abatida => 0 min", tue.balanceMin, 0));
+
+  // 6. 7,5 horas decimais -> 450 min -> "07:30"
+  results.push(assert("7.5h dec => 450 min", decimalToMin(7.5), 450));
+  results.push(assert("450 min => 07:30", minToHHmm(450), "07:30"));
+  results.push(assert("fmtHoursHHmm(7.5) => 07:30", fmtHoursHHmm(7.5), "07:30"));
+
+  // 7. "07:50" -> 470 min
+  results.push(assert('"07:50" => 470 min', parseHHmm("07:50"), 470));
+  results.push(assert("470 min => 07:50", minToHHmm(470), "07:50"));
+
+  // 8. Jornada da loja aplicada: loja 8h vs loja 7,5h produzem esperados diferentes
+  const expA = expectedMinutesForDay(store8h(), 1); // segunda
+  const expB = expectedMinutesForDay(store75(), 1);
+  results.push(assert("Loja 8h: segunda = 480 min", expA, 480));
+  results.push(assert("Loja 7,5h: segunda = 450 min", expB, 450));
+  results.push(assert("Jornada semanal loja 8h = 2640 min (44h)", weeklyExpectedMinutes(store8h()), 2640));
+
+  // 9. Sábado sem déficit na semana => surplus normal (sem compensação a abater)
+  // Seg-sex 08:30-17:30 com 1h almoço = 8h (esperado 8h) => saldo 0 em todos os dias.
+  const punchesNoDef = [];
+  for (let i = 17; i <= 21; i++) {
+    const dd = String(i).padStart(2, "0");
+    punchesNoDef.push(mkPunch("entry", `2026-08-${dd}`, "08:30"));
+    punchesNoDef.push(mkPunch("lunch_out", `2026-08-${dd}`, "12:00"));
+    punchesNoDef.push(mkPunch("lunch_in", `2026-08-${dd}`, "13:00"));
+    punchesNoDef.push(mkPunch("exit", `2026-08-${dd}`, "17:30"));
+  }
+  // semana 5×8h (saldo 0) + sábado 8h (esperado 4h => +240)
+  const allP = [...punchesNoDef,
+    mkPunch("entry", "2026-08-22", "08:30"),
+    mkPunch("lunch_out", "2026-08-22", "12:00"),
+    mkPunch("lunch_in", "2026-08-22", "12:30"),
+    mkPunch("exit", "2026-08-22", "17:00"),
+  ];
+  const res2 = computeEmployeeDays({
+    employee: { id: "e1" }, store: store8h(),
+    punches: allP, absences: [], vacations: [], adjustments: [],
+    start: "2026-08-17", end: "2026-08-23", today: new Date("2026-08-23T23:59:00Z"),
+  });
+  const sat2 = res2.days.find((d) => d.date === "2026-08-22");
+  results.push(assert("Sábado sem déficit na semana => excedente 240 min", sat2.balanceMin, 240));
+
+  const passed = results.filter((r) => r.ok).length;
+  const failed = results.length - passed;
+  return { passed, failed, results };
+}
+
+export { runAllTests };

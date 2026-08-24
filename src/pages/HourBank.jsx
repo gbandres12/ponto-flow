@@ -12,6 +12,7 @@ import { punchMeta, PUNCH_SEQUENCE } from "@/lib/punchTypes";
 import DayJustifyDialog from "@/components/DayJustifyDialog";
 import PunchEditDialog from "@/components/PunchEditDialog";
 import PunchAddDialog from "@/components/PunchAddDialog";
+import { minToHHmm } from "@/lib/hourFormat";
 
 function todayStr() { return new Date().toISOString().slice(0, 10); }
 function monthStr() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
@@ -161,8 +162,8 @@ export default function HourBank() {
           </div>
           <div className="flex items-center gap-3">
             <div className="text-right">
-              <div className={`text-3xl font-display font-semibold tabular-nums ${selected.balance >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
-                {selected.balance >= 0 ? "+" : ""}{selected.balance.toFixed(1)}h
+              <div className={`text-3xl font-display font-semibold tabular-nums ${selected.balanceMin >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                {minToHHmm(selected.balanceMin)}
               </div>
               <div className="text-xs text-[hsl(0_0%_63.9%)]">Saldo do período</div>
             </div>
@@ -173,7 +174,7 @@ export default function HourBank() {
           <MiniStat label="Dias trabalhados" value={selected.workedDays} accent="emerald" />
           <MiniStat label="Faltas (a justificar)" value={selected.faltas} accent={selected.faltas > 0 ? "rose" : "slate"} />
           <MiniStat label="Dias justificados" value={selected.justificados} accent="sky" />
-          <MiniStat label="Saldo" value={`${selected.balance >= 0 ? "+" : ""}${selected.balance.toFixed(1)}h`} accent={selected.balance >= 0 ? "emerald" : "rose"} />
+          <MiniStat label="Saldo" value={minToHHmm(selected.balanceMin)} accent={selected.balanceMin >= 0 ? "emerald" : "rose"} />
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
@@ -218,7 +219,15 @@ export default function HourBank() {
                       {dateObj.toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" })}
                       {hasPunches && <ChevronDown className={`w-3.5 h-3.5 text-[hsl(0_0%_63.9%)] transition-transform ${isOpen ? "rotate-180" : ""}`} />}
                     </div>
-                    {d.note && <div className="text-xs text-[hsl(0_0%_63.9%)] truncate max-w-[260px]">{d.note}</div>}
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {d.note && <span className="text-xs text-[hsl(0_0%_63.9%)] truncate max-w-[200px]">{d.note}</span>}
+                      {d.compensationAppliedMin > 0 && (
+                        <span className="text-[10px] text-amber-400">compensou {minToHHmm(d.compensationAppliedMin)}</span>
+                      )}
+                      {d.compensatedMin > 0 && (
+                        <span className="text-[10px] text-sky-400">abatido {minToHHmm(d.compensatedMin)}</span>
+                      )}
+                    </div>
                   </div>
                   <span className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-lg border shrink-0 ${STATUS_CHIP[d.status]}`}>
                     {STATUS_LABEL[d.status]}
@@ -226,11 +235,11 @@ export default function HourBank() {
                   <div className="text-right shrink-0 w-20">
                     {d.status === "trabalhado" || d.status === "ajustado" ? (
                       <>
-                        <div className="text-sm font-medium tabular-nums">{d.hours.toFixed(1)}h</div>
-                        <div className={`text-[11px] tabular-nums ${d.balance >= 0 ? "text-emerald-400" : "text-rose-400"}`}>{d.balance >= 0 ? "+" : ""}{d.balance.toFixed(1)}h</div>
+                        <div className="text-sm font-medium tabular-nums">{minToHHmm(d.workedMin)}</div>
+                        <div className={`text-[11px] tabular-nums ${d.balanceMin >= 0 ? "text-emerald-400" : "text-rose-400"}`}>{minToHHmm(d.balanceMin)}</div>
                       </>
                     ) : d.status === "falta" ? (
-                      <div className="text-sm font-medium tabular-nums text-rose-400">{d.balance.toFixed(1)}h</div>
+                      <div className="text-sm font-medium tabular-nums text-rose-400">{minToHHmm(d.balanceMin)}</div>
                     ) : (
                       <div className="text-xs text-[hsl(0_0%_45%)]">—</div>
                     )}
@@ -398,8 +407,8 @@ export default function HourBank() {
                     <Store className="w-3 h-3" /> {s.store?.name || "—"}
                   </div>
                 </div>
-                <div className={`text-lg font-display font-semibold tabular-nums ${s.balance >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
-                  {s.balance >= 0 ? "+" : ""}{s.balance.toFixed(1)}h
+                <div className={`text-lg font-display font-semibold tabular-nums ${s.balanceMin >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                  {minToHHmm(s.balanceMin)}
                 </div>
               </div>
               <div className="flex items-center gap-3 text-[11px] flex-wrap">

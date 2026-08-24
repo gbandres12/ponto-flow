@@ -2,18 +2,24 @@ import { kindLabel } from "@/lib/leaveKinds";
 
 // Cálculo do banco de horas por funcionário.
 //
-// Regras (definidas com o cliente):
+// Toda a apuração é feita em MINUTOS INTEIROS. A exibição converte para HH:mm
+// (via @/lib/hourFormat). Nunca usamos conversão centesimal (0-100).
+//
+// Regras:
 //  - Contam apenas dias passados até hoje (inclusive). Dias futuros do período são ignorados.
-//  - Jornada por loja (store.daily_hours, padrão 8h). Sábado conta como dia útil
-//    quando store.works_saturday = true (compensa a jornada semanal); domingo é folga.
-//  - Férias e atestados cobrindo o dia => "fora do cálculo" (justificado, excluído do saldo).
+//  - Jornada esperada por dia vem de expectedMinutesForDay (weekly_schedule da loja,
+//    fallback daily_hours/works_saturday, fallback 480 min).
+//  - Férias e atestados cobrindo o dia => fora do cálculo (justificado, excluído do saldo).
 //  - Ajuste avulso do gerente:
-//      kind "worked"            => conta como horas trabalhadas (saldo do dia = hours - 8)
-//      kind "justified_absence" => fora do cálculo (excluído, não debita 8h)
-//      kind "ferias"            => fora do cálculo (excluído, não debita 8h)
-//      kind "other"            => fora do cálculo (excluído)
-//  - Dia útil (seg-sex) sem marcação e sem justificativa => FALTA (-8h).
-//  - Dia com marcações => trabalhado (saldo = horas reais - 8).
+//      kind "worked"            => conta como trabalhado (saldo = hours - esperado)
+//      kind "justified_absence" => fora do cálculo (excluído)
+//      kind "ferias"            => fora do cálculo (excluído)
+//      kind "folga"             => debita a jornada esperada (folga_debitada)
+//      kind "other"             => fora do cálculo (excluído)
+//  - Dia útil (seg-sex) sem marcação e sem justificativa => FALTA (-esperado).
+//  - Dia com marcações => trabalhado (saldo = trabalhado - esperado).
+//  - Sábado: o excedente além da jornada esperada ABATE o déficit acumulado de seg-sex
+//    da mesma semana (compensação). Apenas o excedente remanescente fica como saldo positivo.
 
 export const DAY_STATUS = {
   folga: "folga",
@@ -26,13 +32,16 @@ export const DAY_STATUS = {
   falta: "falta",
 };
 
-export const EXPECTED_DAILY = 8;
-
+export const EXPECTED_DAILY = 8; // horas (legado)
+export const EXPECTED_DAILY_MIN = 480; // minutos
 export const WEEK_DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 
-export function shiftHours(shift) {
+export function shiftMinutes(shift) {
   if (!shift || !shift.start || !shift.end) return 0;
-  const toMins = (t) => { const [h, m] = String(t).split(":").map(Number); return h * 60 + (m || 0); };
+  const toMins = (t) => {
+    const [h, m] = String(t).split(":").map(Number);
+    return (h || 0) * 60 + (m || 0);
+  };
   let mins = toMins(shift.end) - toMins(shift.start);
   if (mins < 0) mins += 24 * 60;
   if (shift.break_start && shift.break_end) {
@@ -40,41 +49,59 @@ export function shiftHours(shift) {
     if (b < 0) b += 24 * 60;
     mins -= b;
   }
-  return Math.max(0, mins / 60);
+  return Math.max(0, mins);
 }
 
-// Horas esperadas para um dia da semana (0=domingo .. 6=sábado).
-// Usa weekly_schedule da loja quando configurado; senão fallback em daily_hours/works_saturday.
-export function expectedHoursForDay(store, dow) {
+// Horas (decimal) — legado para componentes que ainda usam horas.
+export function shiftHours(shift) {
+  return shiftMinutes(shift) / 60;
+}
+
+// Minutos esperados para um dia da semana (0=domingo .. 6=sábado).
+// Prioridade: weekly_schedule[dia].expected_hours -> soma dos turnos -> fallback.
+export function expectedMinutesForDay(store, dow) {
   const ws = store?.weekly_schedule;
   if (ws && ws[WEEK_DAYS[dow]]) {
     const cfg = ws[WEEK_DAYS[dow]];
     if (!cfg || !cfg.workday) return 0;
-    if (typeof cfg.expected_hours === "number" && cfg.expected_hours > 0) return cfg.expected_hours;
-    return (cfg.shifts || []).reduce((s, sh) => s + shiftHours(sh), 0);
+    if (typeof cfg.expected_hours === "number" && cfg.expected_hours > 0) {
+      return Math.round(cfg.expected_hours * 60);
+    }
+    return (cfg.shifts || []).reduce((s, sh) => s + shiftMinutes(sh), 0);
   }
   const dailyHours = Number(store?.daily_hours) > 0 ? Number(store.daily_hours) : EXPECTED_DAILY;
   const worksSaturday = !!store?.works_saturday;
   if (dow === 0) return 0;
-  if (dow === 6) return worksSaturday ? dailyHours : 0;
-  return dailyHours;
+  if (dow === 6) return worksSaturday ? Math.round(dailyHours * 60) : 0;
+  return Math.round(dailyHours * 60);
 }
 
-export function weeklyExpectedHours(store) {
+// Horas esperadas (decimal) — legado.
+export function expectedHoursForDay(store, dow) {
+  return expectedMinutesForDay(store, dow) / 60;
+}
+
+export function weeklyExpectedMinutes(store) {
   let total = 0;
-  for (let dow = 0; dow < 7; dow++) total += expectedHoursForDay(store, dow);
+  for (let dow = 0; dow < 7; dow++) total += expectedMinutesForDay(store, dow);
   return total;
 }
 
+export function weeklyExpectedHours(store) {
+  return weeklyExpectedMinutes(store) / 60;
+}
+
+// Padrão alinhado ao cenário do cliente: seg-sex 08:30-17:00 com 1h de almoço (7,5h);
+// sábado 08:30-12:30 (4h — parte "normal"; a tarde vira compensação).
 export function defaultWeeklySchedule() {
-  const weekdayShifts = [{ start: "08:30", end: "17:00", break_start: "12:00", break_end: "12:30" }];
+  const weekdayShifts = [{ start: "08:30", end: "17:00", break_start: "12:00", break_end: "13:00" }];
   return {
     monday: { workday: true, shifts: weekdayShifts },
     tuesday: { workday: true, shifts: weekdayShifts },
     wednesday: { workday: true, shifts: weekdayShifts },
     thursday: { workday: true, shifts: weekdayShifts },
     friday: { workday: true, shifts: weekdayShifts },
-    saturday: { workday: true, shifts: [{ start: "08:30", end: "12:00" }, { start: "12:30", end: "17:00" }] },
+    saturday: { workday: true, shifts: [{ start: "08:30", end: "12:30" }] },
     sunday: { workday: false, shifts: [] },
   };
 }
@@ -98,7 +125,9 @@ function overlaps(vacation, dateStr) {
   return d >= s && d <= e;
 }
 
-function dayWorkedHours(recs) {
+// Minutos efetivamente trabalhados no dia a partir das marcações (inteiro).
+// Períodos: (saída almoço - entrada) + (saída final - volta almoço). Desconta o intervalo real.
+export function dayWorkedMinutes(recs) {
   let entry = null, lunchOut = null, lunchIn = null, exit = null;
   recs.forEach((r) => {
     const t = new Date(r.timestamp);
@@ -114,17 +143,65 @@ function dayWorkedHours(recs) {
     else if (r.punch_type === "out" && !exit) exit = t;
   });
   const now = new Date();
-  let hours = 0;
+  let mins = 0;
   if (entry && lunchOut && lunchIn && exit) {
-    hours = (lunchOut - entry) / 3600000 + (exit - lunchIn) / 3600000;
+    mins = (lunchOut - entry) / 60000 + (exit - lunchIn) / 60000;
   } else if (entry && lunchOut && lunchIn) {
-    hours = (lunchOut - entry) / 3600000 + Math.max(0, ((exit || now) - lunchIn) / 3600000);
+    mins = (lunchOut - entry) / 60000 + Math.max(0, ((exit || now) - lunchIn) / 60000);
   } else if (entry && exit) {
-    hours = (exit - entry) / 3600000;
+    mins = (exit - entry) / 60000;
   } else if (entry) {
-    hours = (now - entry) / 3600000;
+    mins = (now - entry) / 60000;
   }
-  return Math.max(0, hours);
+  return Math.max(0, Math.round(mins));
+}
+
+// Chave de semana (segunda como início) para agrupar compensação semanal.
+function weekStartKey(dateStr) {
+  const d = new Date(dateStr + "T00:00");
+  const dow = d.getDay(); // 0=dom
+  const offset = dow === 0 ? 6 : dow - 1;
+  const monday = new Date(d);
+  monday.setDate(d.getDate() - offset);
+  return monday.toISOString().slice(0, 10);
+}
+
+// Realoca o EXCEDENTE do sábado para abater o déficit de seg-sex da mesma semana.
+// Preserva o saldo semanal (é apenas realocação para refletir a compensação).
+function applySaturdayCompensation(days) {
+  const byWeek = {};
+  days.forEach((d) => { (byWeek[d.weekKey] = byWeek[d.weekKey] || []).push(d); });
+  Object.values(byWeek).forEach((weekDays) => {
+    const weekdays = weekDays.filter(
+      (d) => d.weekday >= 1 && d.weekday <= 5 && d.rawBalanceMin < 0 &&
+        [DAY_STATUS.trabalhado, DAY_STATUS.ajustado, DAY_STATUS.falta].includes(d.status)
+    );
+    let deficit = weekdays.reduce((s, d) => s + -d.rawBalanceMin, 0);
+    const saturdays = weekDays.filter(
+      (d) => d.weekday === 6 && d.workedMin > 0 && d.workedMin > d.expectedMin &&
+        [DAY_STATUS.trabalhado, DAY_STATUS.ajustado].includes(d.status)
+    );
+    saturdays.forEach((sat) => {
+      const surplus = sat.workedMin - sat.expectedMin;
+      if (deficit <= 0 || surplus <= 0) return;
+      const applied = Math.min(surplus, deficit);
+      let remaining = applied;
+      weekdays.forEach((wd) => {
+        if (remaining <= 0) return;
+        const wdDef = -wd.balanceMin;
+        const take = Math.min(wdDef, remaining);
+        if (take <= 0) return;
+        wd.balanceMin += take;
+        wd.balance = wd.balanceMin / 60;
+        wd.compensatedMin = (wd.compensatedMin || 0) + take;
+        remaining -= take;
+      });
+      sat.balanceMin -= applied; // só o excedente permanece
+      sat.balance = sat.balanceMin / 60;
+      sat.compensationAppliedMin = applied;
+      deficit -= applied;
+    });
+  });
 }
 
 export function computeEmployeeDays({ employee, store, punches, absences, vacations, adjustments, start, end, today = new Date() }) {
@@ -140,15 +217,15 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
     const ds = cursor.toISOString().slice(0, 10);
     if (ds > todayStr) break; // futuro: ignora
     const dow = cursor.getDay();
-    const expectedHours = expectedHoursForDay(store, dow);
-    const isWeekend = expectedHours <= 0;
+    const expectedMin = expectedMinutesForDay(store, dow);
+    const isWeekend = expectedMin <= 0;
 
     const vac = empVac.find((v) => overlaps(v, ds));
     const abs = empAbs.find((a) => a.date === ds);
     const adj = empAdj.find((a) => a.date === ds);
     const dayPunches = empPunches.filter((p) => (p.work_date || (p.timestamp || "").slice(0, 10)) === ds);
 
-    let status, hours = 0, balance = 0, note = "";
+    let status, workedMin = 0, balanceMin = 0, note = "";
 
     if (vac) {
       status = DAY_STATUS.ferias;
@@ -158,48 +235,63 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
       note = abs.reason || abs.type || "Atestado";
     } else if (adj) {
       if (adj.kind === "worked") {
-        const h = Number(adj.hours) || 0;
-        hours = h;
+        workedMin = Math.round((Number(adj.hours) || 0) * 60);
         status = DAY_STATUS.ajustado;
-        balance = h - expectedHours;
+        balanceMin = workedMin - expectedMin;
         note = adj.reason || "Ajuste manual";
       } else if (adj.kind === "ferias") {
         status = DAY_STATUS.ferias;
         note = adj.reason || "Férias";
       } else if (adj.kind === "folga") {
         status = DAY_STATUS.folga_debitada;
-        balance = -expectedHours;
+        balanceMin = -expectedMin;
         note = adj.reason || "Folga";
       } else {
         status = DAY_STATUS.justificado;
         note = adj.reason || "Falta justificada";
       }
     } else if (dayPunches.length > 0) {
-      hours = dayWorkedHours(dayPunches);
+      workedMin = dayWorkedMinutes(dayPunches);
       status = DAY_STATUS.trabalhado;
-      balance = hours - expectedHours;
+      balanceMin = workedMin - expectedMin;
     } else if (isWeekend) {
       status = DAY_STATUS.folga;
     } else {
       status = DAY_STATUS.falta;
-      balance = -expectedHours;
+      balanceMin = -expectedMin;
     }
 
-    days.push({ date: ds, weekday: dow, status, hours, balance, note });
+    const rawBalanceMin = balanceMin;
+    days.push({
+      date: ds, weekday: dow, weekKey: weekStartKey(ds),
+      status, workedMin, expectedMin, balanceMin, rawBalanceMin,
+      hours: workedMin / 60, balance: balanceMin / 60,
+      note,
+    });
     cursor.setDate(cursor.getDate() + 1);
   }
 
-  const counted = days.filter((d) => [DAY_STATUS.trabalhado, DAY_STATUS.ajustado, DAY_STATUS.falta, DAY_STATUS.folga_debitada].includes(d.status));
-  const balance = counted.reduce((s, d) => s + d.balance, 0);
+  applySaturdayCompensation(days);
+
+  const counted = days.filter((d) =>
+    [DAY_STATUS.trabalhado, DAY_STATUS.ajustado, DAY_STATUS.falta, DAY_STATUS.folga_debitada].includes(d.status)
+  );
+  const balanceMinTotal = counted.reduce((s, d) => s + d.balanceMin, 0);
+  const balance = balanceMinTotal / 60;
   const workedDays = days.filter((d) => d.status === DAY_STATUS.trabalhado || d.status === DAY_STATUS.ajustado).length;
   const faltas = days.filter((d) => d.status === DAY_STATUS.falta).length;
-  const justificados = days.filter((d) => [DAY_STATUS.ferias, DAY_STATUS.atestado, DAY_STATUS.justificado].includes(d.status)).length;
+  const justificados = days.filter((d) =>
+    [DAY_STATUS.ferias, DAY_STATUS.atestado, DAY_STATUS.justificado].includes(d.status)
+  ).length;
 
-  return { days, balance, workedDays, faltas, justificados, expected: weeklyExpectedHours(store) };
+  return {
+    days, balance, balanceMin: balanceMinTotal,
+    workedDays, faltas, justificados,
+    expected: weeklyExpectedHours(store), expectedMin: weeklyExpectedMinutes(store),
+  };
 }
 
-// Dias do período (para um funcionário) com conjunto de batidas incompleto:
-// tem ao menos uma batida mas faltam tipos de entry/lunch_out/lunch_in/exit.
+// Dias do período (para um funcionário) com conjunto de batidas incompleto.
 export function incompletePunchDaysForEmployee(punches, employeeId, start, end) {
   const byDate = {};
   punches.forEach((p) => {
