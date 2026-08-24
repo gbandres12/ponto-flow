@@ -3,8 +3,8 @@ import { base44 } from "@/api/base44Client";
 import { Loader2, Building2, Users, Wallet, Clock } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell } from "recharts";
 import { effectiveSalary } from "@/lib/salaryCalc";
-import { buildDailyMap, overtimeMinutes } from "@/lib/timesheetExport";
 import { fmtHoursHHmm } from "@/lib/hourFormat";
+import { computeEmployeeDays, periodRange } from "@/lib/hourBankCalc";
 
 const fmtMoney = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -38,6 +38,9 @@ export default function Payroll() {
   const [employees, setEmployees] = useState([]);
   const [stores, setStores] = useState([]);
   const [punches, setPunches] = useState([]);
+  const [absences, setAbsences] = useState([]);
+  const [vacations, setVacations] = useState([]);
+  const [dayAdjustments, setDayAdjustments] = useState([]);
   const [month, setMonth] = useState(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -46,41 +49,46 @@ export default function Payroll() {
   useEffect(() => {
     (async () => {
       try {
-        const [emps, sts, recs] = await Promise.all([
+        const [emps, sts, recs, abs, vac, adj] = await Promise.all([
           base44.entities.Employee.list("-created_date", 500),
           base44.entities.Store.list("name"),
           base44.entities.PunchRecord.list("-timestamp", 2000),
+          base44.entities.Absence.list("-created_date", 1000).catch(() => []),
+          base44.entities.Vacation.list("-created_date", 1000).catch(() => []),
+          base44.entities.DayAdjustment.list("-created_date", 2000).catch(() => []),
         ]);
         setEmployees(emps);
         setStores(sts);
         setPunches(recs);
+        setAbsences(abs);
+        setVacations(vac);
+        setDayAdjustments(adj);
       } catch {}
       setLoading(false);
     })();
   }, []);
 
-  const monthPunches = useMemo(
-    () => punches.filter((r) => (r.work_date || (r.timestamp || "").slice(0, 10) || "").startsWith(month)),
-    [punches, month]
-  );
+  const range = useMemo(() => periodRange("month", month), [month]);
 
   const rows = useMemo(() => employees.map((emp) => {
-    const empPunches = monthPunches.filter((r) => r.employee_id === emp.id);
-    const daily = buildDailyMap(empPunches);
-    let extraMin = 0;
-    Object.values(daily).forEach((dp) => { const e = overtimeMinutes(dp); if (e) extraMin += e; });
+    const store = stores.find((s) => s.id === emp.store_id);
+    // Horas extras a pagar = overtime trabalhado líquido da folga de compensação.
+    const res = computeEmployeeDays({
+      employee: emp, store, punches, absences, vacations, adjustments: dayAdjustments,
+      start: range.start, end: range.end, today: new Date(),
+    });
+    const extraMin = res.overtimePayableMin;
     const eff = effectiveSalary(emp.base_salary, emp.additional_percent);
     const overtimeRate = Number(emp.overtime_rate) || 0;
     const overtimeValue = (extraMin / 60) * overtimeRate;
     const transport = Number(emp.transport_allowance) || 0;
     const meal = Number(emp.meal_allowance) || 0;
     const total = eff + overtimeValue + transport + meal;
-    const store = stores.find((s) => s.id === emp.store_id);
     return {
       id: emp.id, name: emp.full_name, role: emp.role, status: emp.status,
       store_name: store?.name || "—", eff, overtimeHours: extraMin / 60, overtimeValue, transport, meal, total,
     };
-  }), [employees, monthPunches, stores]);
+  }), [employees, punches, absences, vacations, dayAdjustments, stores, range]);
 
   const activeRows = rows
     .filter((r) => r.status !== "terminated")

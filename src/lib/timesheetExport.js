@@ -134,7 +134,7 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
   // trabalhado/ajustado contam horas, falta debita jornada, férias/atestado/folga são excluídos.
   const periodStart = `${year}-${pad(month + 1)}-01`;
   const periodEnd = `${year}-${pad(month + 1)}-${pad(daysInMonth)}`;
-  const { balance: periodBalance, days: periodDays } = computeEmployeeDays({
+  const { balance: periodBalance, days: periodDays, overtimeWorkedMin, folgaDebitMin, overtimePayableMin } = computeEmployeeDays({
     employee, store, punches, absences: absences || [], vacations: vacations || [], adjustments,
     start: periodStart, end: periodEnd, today: new Date(),
   });
@@ -197,7 +197,7 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
   const rowH2 = Math.max(4, (footerY - 2 - headerBottom) / daysInMonth);
   const bottomY = headerBottom + daysInMonth * rowH2;
 
-  let totalExtraMin = 0, totalWorkedMin = 0;
+  let totalWorkedMin = 0;
   for (let day = 1; day <= daysInMonth; day++) {
     const date = new Date(year, month, day);
     const dow = date.getDay();
@@ -211,10 +211,8 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
     const dp = daily[dstr] || {};
-    const balance = dailyBalanceMinutes(dp, store, dow);
-    const extra = balance != null && balance > 0 ? balance : 0;
-    totalExtraMin += extra;
     totalWorkedMin += workedMinutes(dp) || 0;
+    const balance = dailyBalanceMinutes(dp, store, dow);
     const vals = {
       dia: String(day),
       e1: dp.entry ? fmtTime(dp.entry) : "",
@@ -254,7 +252,14 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
   doc.text(`Saldo de horas no período: ${saldoStr}`, m, bottomY + 5);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
-  doc.text(`Horas extras (para pagamento): ${fmtDuration(totalExtraMin) || "00:00"}`, m + cw * 0.5, bottomY + 5);
+  // Horas extras a pagar = overtime trabalhado líquido da folga de compensação.
+  // Folgas de compensação consomem o crédito de extras — não são pagas em dinheiro.
+  const extraPayStr = fmtDuration(overtimePayableMin) || "00:00";
+  if (folgaDebitMin > 0) {
+    doc.text(`Horas extras a pagar (líquido): ${extraPayStr}  ·  trabalhadas: ${fmtDuration(overtimeWorkedMin) || "00:00"}  ·  compensadas por folga: ${fmtDuration(folgaDebitMin)}`, m + cw * 0.5, bottomY + 5);
+  } else {
+    doc.text(`Horas extras a pagar: ${extraPayStr}`, m + cw * 0.5, bottomY + 5);
+  }
 
   // assinatura do colaborador
   const fy = H - 8;
@@ -281,11 +286,11 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
   const effSalary = base * (1 + pct / 100);
   const hourly = Number(employee?.hourly_rate) || 0;
   const overtime = Number(employee?.overtime_rate) || 0;
-  const normalMin = Math.max(0, totalWorkedMin - totalExtraMin);
+  const normalMin = Math.max(0, totalWorkedMin - overtimeWorkedMin);
   const normalHours = normalMin / 60;
-  const extraHours = totalExtraMin / 60;
+  const payableHours = overtimePayableMin / 60;
   const normalValue = normalHours * hourly;
-  const extraValue = extraHours * overtime;
+  const extraValue = payableHours * overtime;
   const transport = Number(employee?.transport_allowance) || 0;
   const meal = Number(employee?.meal_allowance) || 0;
   const totalGross = effSalary + extraValue + transport + meal;
@@ -296,12 +301,18 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
     ["Salário efetivo", fmtMoney(effSalary)],
     ["Horas normais trabalhadas", `${fmtDuration(normalMin) || "00:00"} (${normalHours.toFixed(2)}h)`],
     ["Valor de horas normais", fmtMoney(normalValue)],
-    ["Horas extras trabalhadas", `${fmtDuration(totalExtraMin) || "00:00"} (${extraHours.toFixed(2)}h)`],
+    ["Horas extras trabalhadas (bruto)", `${fmtDuration(overtimeWorkedMin) || "00:00"} (${(overtimeWorkedMin / 60).toFixed(2)}h)`],
+  ];
+  if (folgaDebitMin > 0) {
+    sumRows.push(["Compensadas por folga", `-${fmtDuration(folgaDebitMin) || "00:00"}`]);
+  }
+  sumRows.push(
+    ["Horas extras a pagar (líquido)", `${fmtDuration(overtimePayableMin) || "00:00"} (${payableHours.toFixed(2)}h)`],
     ["Valor de horas extras", fmtMoney(extraValue)],
     ["Saldo de horas (banco)", saldoStr],
     ["Vale-transporte", fmtMoney(transport)],
     ["Vale-alimentação", fmtMoney(meal)],
-  ];
+  );
   doc.setDrawColor(180);
   sumRows.forEach((r, i) => {
     const yy = ry2 + i * 7;

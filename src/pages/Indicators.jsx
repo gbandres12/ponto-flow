@@ -74,9 +74,8 @@ export default function Indicators() {
           employee: emp, store, punches, absences, vacations,
           adjustments: dayAdjustments, start: range.start, end: range.end, today,
         });
-        const empOvertime = res.days
-          .filter((d) => d.balance > 0 && (d.status === "trabalhado" || d.status === "ajustado"))
-          .reduce((s, d) => s + d.balance, 0);
+        // Horas extras a pagar = overtime trabalhado líquido da folga de compensação.
+        const empOvertime = res.overtimePayableMin / 60;
         overtime += empOvertime;
         faltas += res.faltas;
         if (empOvertime > 0 || res.faltas > 0) {
