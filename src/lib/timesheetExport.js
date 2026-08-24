@@ -11,10 +11,12 @@ function fmtTime(ts) {
 function pad(n) { return String(n).padStart(2, "0"); }
 
 function fmtDuration(min) {
-  if (min == null || min <= 0) return "";
-  const h = Math.floor(min / 60);
-  const m = Math.round(min % 60);
-  return `${pad(h)}:${pad(m)}`;
+  if (min == null || min === 0) return "";
+  const sign = min < 0 ? "-" : "";
+  const abs = Math.abs(Math.round(min));
+  const h = Math.floor(abs / 60);
+  const m = abs % 60;
+  return `${sign}${pad(h)}:${pad(m)}`;
 }
 
 // Motivo exibido no extrato para dias sem marcação (espelha o banco de horas).
@@ -80,6 +82,16 @@ export function workedMinutes(dp) {
   if (e1 && s1 && e2 && s2) return ((s1 - e1) + (s2 - e2)) / 60000;
   if (e1 && s2 && !s1 && !e2) return (s2 - e1) / 60000;
   return 0;
+}
+
+// Saldo diário com sinal (banco de horas): minutos trabalhados - jornada esperada.
+// Negativo quando o funcionário sai mais cedo / fica devendo horas. null se faltam marcações.
+export function dailyBalanceMinutes(dp, store, dow) {
+  const e1 = dp.entry, s1 = dp.lunch_out, e2 = dp.lunch_in, s2 = dp.exit;
+  const expectedMin = expectedHoursForDay(store, dow) * 60;
+  if (e1 && s1 && e2 && s2) return ((s1 - e1) + (s2 - e2)) / 60000 - expectedMin;
+  if (e1 && s2 && !s1 && !e2) return (s2 - e1) / 60000 - expectedMin;
+  return null;
 }
 
 function fmtMoney(v) {
@@ -159,7 +171,7 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
     { key: "s1", label: "Saída", w: 18 },
     { key: "e2", label: "Entrada", w: 18 },
     { key: "s2", label: "Saída", w: 18 },
-    { key: "he", label: "Horas Extras", w: 24 },
+    { key: "he", label: "Saldo", w: 24 },
     { key: "ass", label: "Assinatura", w: 0 },
   ];
   let totalFixed = 0;
@@ -199,8 +211,9 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
     const dp = daily[dstr] || {};
-    const extra = overtimeMinutes(dp, store, dow);
-    if (extra) totalExtraMin += extra;
+    const balance = dailyBalanceMinutes(dp, store, dow);
+    const extra = balance != null && balance > 0 ? balance : 0;
+    totalExtraMin += extra;
     totalWorkedMin += workedMinutes(dp) || 0;
     const vals = {
       dia: String(day),
@@ -208,7 +221,7 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
       s1: dp.lunch_out ? fmtTime(dp.lunch_out) : "",
       e2: dp.lunch_in ? fmtTime(dp.lunch_in) : "",
       s2: dp.exit ? fmtTime(dp.exit) : "",
-      he: fmtDuration(extra),
+      he: fmtDuration(balance),
     };
     cols.forEach((c, i) => {
       if (c.key === "ass") {
