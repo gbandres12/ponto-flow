@@ -33,10 +33,9 @@ function emptyDayLabel(st) {
   }
 }
 
-function periodText(year, month) {
-  const days = new Date(year, month + 1, 0).getDate();
-  const mm = pad(month + 1);
-  return `De 01/${mm}/${year} a ${pad(days)}/${mm}/${year}`;
+function periodText(start, end) {
+  const fmt = (s) => s.split("-").reverse().join("/");
+  return `De ${fmt(start)} a ${fmt(end)}`;
 }
 
 export function buildDailyMap(punches) {
@@ -107,11 +106,16 @@ function timeOnDate(dateStr, timeStr) {
   return d;
 }
 
-export function exportFrequencySheet({ employee, store, year, month, punches, adjustments, vacations, absences }) {
+export function exportFrequencySheet({ employee, store, start, end, punches, adjustments, vacations, absences }) {
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
   const W = 297, H = 210, m = 8;
   const cw = W - m * 2;
   const daily = buildDailyMap(punches);
+  // Lista de datas do período (start..end) — suporta mês ou semana.
+  const dateList = [];
+  { const c = new Date(start + "T00:00"); const e = new Date(end + "T00:00");
+    while (c <= e) { dateList.push(c.toISOString().slice(0, 10)); c.setDate(c.getDate() + 1); } }
+  const dayCount = dateList.length;
   // Ajustes manuais do gerente (DayAdjustment) têm precedência sobre as marcações,
   // espelhando o cálculo do banco de horas. "worked" preenche os horários do dia;
   // férias/falta justificada suspendem o dia (sem horários no extrato).
@@ -128,12 +132,10 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
       daily[a.date] = { entry: null, lunch_out: null, lunch_in: null, exit: null };
     }
   });
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-
   // Saldo do banco de horas do período (idêntico ao cálculo do Banco de Horas):
   // trabalhado/ajustado contam horas, falta debita jornada, férias/atestado/folga são excluídos.
-  const periodStart = `${year}-${pad(month + 1)}-01`;
-  const periodEnd = `${year}-${pad(month + 1)}-${pad(daysInMonth)}`;
+  const periodStart = start;
+  const periodEnd = end;
   const { balance: periodBalance, days: periodDays, overtimeWorkedMin, folgaDebitMin, overtimePayableMin } = computeEmployeeDays({
     employee, store, punches, absences: absences || [], vacations: vacations || [], adjustments,
     start: periodStart, end: periodEnd, today: new Date(),
@@ -150,7 +152,7 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
   const rowH = 6, half = cw / 2;
   const rows = [
     ["Empregador", store?.name || "—", "CNPJ/CEI", store?.cnpj || "—"],
-    ["Endereço", store?.address || "—", "Período", periodText(year, month)],
+    ["Endereço", store?.address || "—", "Período", periodText(start, end)],
     ["Atividade", store?.activity || "—", "Lotação", employee?.department || "—"],
     ["Empregado", `${employee?.employee_code ? employee.employee_code + " " : ""}${employee?.full_name || "—"}`, "Cargo / CTPS", `${employee?.role || "—"}${employee?.ctps ? "  ·  CTPS: " + employee.ctps : ""}`],
   ];
@@ -194,16 +196,16 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
   });
 
   const footerY = H - 18;
-  const rowH2 = Math.max(4, (footerY - 2 - headerBottom) / daysInMonth);
-  const bottomY = headerBottom + daysInMonth * rowH2;
+  const rowH2 = Math.max(4, (footerY - 2 - headerBottom) / dayCount);
+  const bottomY = headerBottom + dayCount * rowH2;
 
   let totalWorkedMin = 0;
-  for (let day = 1; day <= daysInMonth; day++) {
-    const date = new Date(year, month, day);
+  for (let i = 0; i < dayCount; i++) {
+    const dstr = dateList[i];
+    const date = new Date(dstr + "T00:00");
     const dow = date.getDay();
-    const dstr = `${year}-${pad(month + 1)}-${pad(day)}`;
     const isSunday = dow === 0;
-    const ry = headerBottom + (day - 1) * rowH2;
+    const ry = headerBottom + i * rowH2;
     if (isSunday) {
       doc.setFillColor(228, 228, 228);
       doc.rect(m, ry, cw, rowH2, "F");
@@ -211,10 +213,11 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
     const dp = daily[dstr] || {};
-    totalWorkedMin += workedMinutes(dp) || 0;
+    const st = dayStatus[dstr];
+    if (!st || st.closed) totalWorkedMin += workedMinutes(dp) || 0;
     const balance = dailyBalanceMinutes(dp, store, dow);
     const vals = {
-      dia: String(day),
+      dia: String(parseInt(dstr.slice(8), 10)),
       e1: dp.entry ? fmtTime(dp.entry) : "",
       s1: dp.lunch_out ? fmtTime(dp.lunch_out) : "",
       e2: dp.lunch_in ? fmtTime(dp.lunch_in) : "",
@@ -223,8 +226,8 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
     };
     cols.forEach((c, i) => {
       if (c.key === "ass") {
-        const st = dayStatus[dstr];
         let text = st ? emptyDayLabel(st) : "";
+        if (!text && st && st.closed === false) text = "Em andamento";
         if (!text && isSunday) text = "Domingo";
         if (text) {
           doc.setFont("helvetica", "normal");
@@ -241,7 +244,7 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
 
   // grid lines
   xs.forEach((x) => doc.line(x, tableTop, x, bottomY));
-  for (let i = 0; i <= daysInMonth; i++) {
+  for (let i = 0; i <= dayCount; i++) {
     doc.line(m, headerBottom + i * rowH2, m + cw, headerBottom + i * rowH2);
   }
   doc.rect(m, tableTop, cw, bottomY - tableTop);
@@ -278,7 +281,7 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
   doc.text(`${employee?.full_name || "—"}  ·  ${employee?.role || "—"}  ·  ${store?.name || "—"}`, m, ry2);
-  doc.text(`Período: ${periodText(year, month)}`, m, ry2 + 5);
+  doc.text(`Período: ${periodText(start, end)}`, m, ry2 + 5);
   ry2 += 14;
 
   const base = Number(employee?.base_salary) || 0;
@@ -371,7 +374,7 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
     doc.text("ALTERAÇÕES REGISTRADAS NO PERÍODO", W / 2, m + 5, { align: "center" });
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
-    doc.text(`Período: ${periodText(year, month)}`, m, m + 11);
+    doc.text(`Período: ${periodText(start, end)}`, m, m + 11);
     let ay = m + 18;
     const colDate = m, colTipo = m + 38, motivoX = m + 120;
     const motivoW = m + cw - motivoX;
@@ -400,7 +403,7 @@ export function exportFrequencySheet({ employee, store, year, month, punches, ad
   }
 
   const name = (employee?.full_name || "funcionario").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  doc.save(`controle-frequencia-${name}-${year}-${pad(month + 1)}.pdf`);
+  doc.save(`controle-frequencia-${name}-${start}.pdf`);
 }
 
 function drawCell(doc, x, y, w, h, label, value) {

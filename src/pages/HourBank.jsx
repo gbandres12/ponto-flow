@@ -135,9 +135,9 @@ export default function HourBank() {
   }
 
   function handleExport(s) {
-    const [y, m] = periodDate.split("-").map(Number);
     exportFrequencySheet({
-      employee: s.emp, store: s.store, year: y, month: m - 1,
+      employee: s.emp, store: s.store,
+      start: range.start, end: range.end,
       punches: punches.filter((p) => p.employee_id === s.emp.id),
       adjustments: adjustments.filter((a) => a.employee_id === s.emp.id),
       vacations: vacations.filter((v) => v.employee_id === s.emp.id),
@@ -178,16 +178,14 @@ export default function HourBank() {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          {period === "month" && (
-            <button
-              onClick={() => handleExport(selected)}
-              disabled={selected.faltas > 0}
-              title={selected.faltas > 0 ? "Justifique todas as faltas antes de exportar o extrato" : "Exportar extrato de horas em PDF"}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 text-white text-sm font-medium hover:bg-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed transition-colors min-h-[44px]"
-            >
-              <Download className="w-4 h-4" /> Extrato (PDF)
-            </button>
-          )}
+          <button
+            onClick={() => handleExport(selected)}
+            disabled={selected.faltas > 0}
+            title={selected.faltas > 0 ? "Justifique todas as faltas antes de exportar o extrato" : "Exportar extrato de horas em PDF"}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 text-white text-sm font-medium hover:bg-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed transition-colors min-h-[44px]"
+          >
+            <Download className="w-4 h-4" /> Extrato ({period === "month" ? "mês" : "semana"})
+          </button>
           {selected.faltas > 0 && (
             <span className="flex items-center gap-1.5 text-xs text-amber-400">
               <Lock className="w-3.5 h-3.5" /> Justifique as {selected.faltas} falta(s) para liberar o extrato

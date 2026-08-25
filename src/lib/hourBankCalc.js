@@ -212,7 +212,10 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
   const empAdj = adjustments.filter((a) => a.employee_id === employee.id);
 
   const days = [];
-  const cursor = new Date(start + "T00:00");
+  // Funcionário recém-contratado: só conta a partir da data de admissão.
+  const hireDate = employee?.hire_date;
+  const effectiveStart = hireDate && hireDate > start ? hireDate : start;
+  const cursor = new Date(effectiveStart + "T00:00");
   while (cursor.toISOString().slice(0, 10) <= end) {
     const ds = cursor.toISOString().slice(0, 10);
     if (ds > todayStr) break; // futuro: ignora
