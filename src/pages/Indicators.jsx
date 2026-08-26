@@ -30,6 +30,26 @@ function fmtDay(dateStr) {
   return new Date(dateStr + "T00:00").toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", weekday: "short" });
 }
 
+// Resumo compacto de status por funcionário (contagem de dias no mês).
+const STATUS_SUMMARY = [
+  { key: "trabalhado", label: "Trab.", color: "bg-emerald-500/15 text-emerald-400" },
+  { key: "falta", label: "Falta", color: "bg-rose-500/15 text-rose-400" },
+  { key: "folga", label: "Folga", color: "bg-slate-500/15 text-slate-300" },
+  { key: "ferias", label: "Férias", color: "bg-indigo-500/15 text-indigo-400" },
+  { key: "atestado", label: "Atest.", color: "bg-amber-500/15 text-amber-400" },
+  { key: "justificado", label: "Justif.", color: "bg-sky-500/15 text-sky-400" },
+  { key: "em_andamento", label: "Andam.", color: "bg-cyan-500/15 text-cyan-300" },
+];
+function statusCounts(days) {
+  const c = { trabalhado: 0, falta: 0, folga: 0, ferias: 0, atestado: 0, justificado: 0, em_andamento: 0 };
+  days.forEach((d) => {
+    if (d.status === "trabalhado" || d.status === "ajustado") c.trabalhado++;
+    else if (d.status === "folga" || d.status === "folga_debitada") c.folga++;
+    else if (c[d.status] !== undefined) c[d.status]++;
+  });
+  return c;
+}
+
 function monthStr() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
@@ -107,8 +127,10 @@ export default function Indicators() {
           .filter((d) => ["falta", "justificado", "atestado", "ferias"].includes(d.status))
           .map((d) => ({ date: d.date, status: d.status, note: d.note || "" }))
           .sort((a, b) => a.date.localeCompare(b.date));
-        if (empOvertime > 0 || res.faltas > 0 || absentDays.length > 0) {
-          perEmp.push({ id: emp.id, name: emp.full_name, overtime: empOvertime, faltas: res.faltas, absentDays });
+        const counts = statusCounts(res.days);
+        // Lista funcionários com qualquer dia no mês (registro de ponto ou ajuste).
+        if (res.days.length > 0) {
+          perEmp.push({ id: emp.id, name: emp.full_name, overtime: empOvertime, faltas: res.faltas, absentDays, counts });
         }
       });
       const pending = pendingAdj.filter((r) => r.store_id === store.id);
@@ -192,9 +214,23 @@ export default function Indicators() {
                             <div className="w-6 h-6 rounded-full bg-[hsl(0_0%_10%)] flex items-center justify-center text-[10px] font-semibold shrink-0">
                               {(e.name || "?").slice(0, 2).toUpperCase()}
                             </div>
-                            <span className="flex-1 truncate text-[hsl(0_0%_80%)]">{e.name}</span>
-                            {e.overtime > 0 && <span className="text-amber-400 tabular-nums">+{fmtHours(e.overtime)} extra</span>}
-                            {e.faltas > 0 && <span className="text-rose-400 tabular-nums">{e.faltas} falta(s)</span>}
+                            <span className="truncate text-[hsl(0_0%_80%)] w-32 sm:w-40 shrink-0">{e.name}</span>
+                            <div className="flex items-center gap-1 flex-wrap flex-1">
+                              {STATUS_SUMMARY.map((st) => {
+                                const n = e.counts?.[st.key] || 0;
+                                if (!n) return null;
+                                return (
+                                  <span key={st.key} className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium tabular-nums ${st.color}`}>
+                                    {n} {st.label}
+                                  </span>
+                                );
+                              })}
+                              {e.overtime > 0 && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-medium tabular-nums bg-amber-500/15 text-amber-400">
+                                  +{fmtHours(e.overtime)} extra
+                                </span>
+                              )}
+                            </div>
                             {hasDays && (empOpen
                               ? <ChevronDown className="w-3.5 h-3.5 text-[hsl(0_0%_63.9%)]" />
                               : <ChevronRight className="w-3.5 h-3.5 text-[hsl(0_0%_63.9%)]" />)}
