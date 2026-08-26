@@ -5,7 +5,30 @@ import { computeEmployeeDays, periodRange } from "@/lib/hourBankCalc";
 import { fmtHoursHHmm } from "@/lib/hourFormat";
 import {
   BarChart3, Clock, UserX, FileCheck, Building2, Loader2, Store as StoreIcon, ChevronDown, ChevronRight, TrendingUp,
+  FileText, Plane,
 } from "lucide-react";
+
+const ABSENT_LABEL = {
+  falta: "Falta",
+  justificado: "Falta justificada",
+  atestado: "Atestado",
+  ferias: "Férias",
+};
+const ABSENT_COLOR = {
+  falta: "text-rose-400",
+  justificado: "text-sky-400",
+  atestado: "text-amber-400",
+  ferias: "text-indigo-400",
+};
+const ABSENT_ICON = {
+  falta: UserX,
+  justificado: FileCheck,
+  atestado: FileText,
+  ferias: Plane,
+};
+function fmtDay(dateStr) {
+  return new Date(dateStr + "T00:00").toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", weekday: "short" });
+}
 
 function monthStr() {
   const d = new Date();
@@ -33,6 +56,7 @@ export default function Indicators() {
   const [pendingAdj, setPendingAdj] = useState([]);
   const [month, setMonth] = useState(monthStr());
   const [openStore, setOpenStore] = useState(null);
+  const [openEmp, setOpenEmp] = useState(null);
 
   useEffect(() => {
     if (!canView) { setLoading(false); return; }
@@ -78,8 +102,13 @@ export default function Indicators() {
         const empOvertime = res.overtimePayableMin / 60;
         overtime += empOvertime;
         faltas += res.faltas;
-        if (empOvertime > 0 || res.faltas > 0) {
-          perEmp.push({ id: emp.id, name: emp.full_name, overtime: empOvertime, faltas: res.faltas });
+        // Dias de ausência no período (falta + justificadas) para detalhamento.
+        const absentDays = res.days
+          .filter((d) => ["falta", "justificado", "atestado", "ferias"].includes(d.status))
+          .map((d) => ({ date: d.date, status: d.status, note: d.note || "" }))
+          .sort((a, b) => a.date.localeCompare(b.date));
+        if (empOvertime > 0 || res.faltas > 0 || absentDays.length > 0) {
+          perEmp.push({ id: emp.id, name: emp.full_name, overtime: empOvertime, faltas: res.faltas, absentDays });
         }
       });
       const pending = pendingAdj.filter((r) => r.store_id === store.id);
@@ -151,16 +180,43 @@ export default function Indicators() {
 
                 {isOpen && hasDetail && (
                   <div className="border-t border-[hsl(0_0%_10%)] divide-y divide-[hsl(0_0%_10%)]">
-                    {s.perEmp.map((e) => (
-                      <div key={e.id} className="flex items-center gap-3 px-4 py-2.5 text-xs">
-                        <div className="w-6 h-6 rounded-full bg-[hsl(0_0%_10%)] flex items-center justify-center text-[10px] font-semibold shrink-0">
-                          {(e.name || "?").slice(0, 2).toUpperCase()}
+                    {s.perEmp.map((e) => {
+                      const hasDays = e.absentDays && e.absentDays.length > 0;
+                      const empOpen = openEmp === `${s.store.id}:${e.id}`;
+                      return (
+                        <div key={e.id}>
+                          <div
+                            className={`flex items-center gap-3 px-4 py-2.5 text-xs ${hasDays ? "cursor-pointer hover:bg-[hsl(0_0%_10%)]" : ""}`}
+                            onClick={hasDays ? () => setOpenEmp(empOpen ? null : `${s.store.id}:${e.id}`) : undefined}
+                          >
+                            <div className="w-6 h-6 rounded-full bg-[hsl(0_0%_10%)] flex items-center justify-center text-[10px] font-semibold shrink-0">
+                              {(e.name || "?").slice(0, 2).toUpperCase()}
+                            </div>
+                            <span className="flex-1 truncate text-[hsl(0_0%_80%)]">{e.name}</span>
+                            {e.overtime > 0 && <span className="text-amber-400 tabular-nums">+{fmtHours(e.overtime)} extra</span>}
+                            {e.faltas > 0 && <span className="text-rose-400 tabular-nums">{e.faltas} falta(s)</span>}
+                            {hasDays && (empOpen
+                              ? <ChevronDown className="w-3.5 h-3.5 text-[hsl(0_0%_63.9%)]" />
+                              : <ChevronRight className="w-3.5 h-3.5 text-[hsl(0_0%_63.9%)]" />)}
+                          </div>
+                          {empOpen && hasDays && (
+                            <div className="pl-10 pr-4 pb-2 space-y-1">
+                              {e.absentDays.map((d) => {
+                                const AIcon = ABSENT_ICON[d.status] || FileText;
+                                return (
+                                  <div key={d.date} className="flex items-center gap-2 rounded-lg bg-[hsl(0_0%_5%)] border border-[hsl(0_0%_14.9%)] px-3 py-1.5">
+                                    <AIcon className={`w-3.5 h-3.5 shrink-0 ${ABSENT_COLOR[d.status]}`} />
+                                    <span className="tabular-nums text-[hsl(0_0%_63.9%)] w-24 shrink-0">{fmtDay(d.date)}</span>
+                                    <span className={`text-[11px] font-medium shrink-0 ${ABSENT_COLOR[d.status]}`}>{ABSENT_LABEL[d.status]}</span>
+                                    <span className="text-[11px] text-[hsl(0_0%_63.9%)] flex-1 truncate">{d.note || "—"}</span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
-                        <span className="flex-1 truncate text-[hsl(0_0%_80%)]">{e.name}</span>
-                        {e.overtime > 0 && <span className="text-amber-400 tabular-nums">+{fmtHours(e.overtime)} extra</span>}
-                        {e.faltas > 0 && <span className="text-rose-400 tabular-nums">{e.faltas} falta(s)</span>}
-                      </div>
-                    ))}
+                      );
+                    })}
                     {s.pendingItems.map((r) => (
                       <div key={r.id} className="flex items-center gap-2 px-4 py-2.5 text-xs">
                         <FileCheck className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
