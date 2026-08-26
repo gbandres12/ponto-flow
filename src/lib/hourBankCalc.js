@@ -30,6 +30,7 @@ export const DAY_STATUS = {
   ajustado: "ajustado",
   trabalhado: "trabalhado",
   falta: "falta",
+  em_andamento: "em_andamento",
 };
 
 export const EXPECTED_DAILY = 8; // horas (legado)
@@ -174,12 +175,12 @@ function applySaturdayCompensation(days) {
   Object.values(byWeek).forEach((weekDays) => {
     const weekdays = weekDays.filter(
       (d) => d.weekday >= 1 && d.weekday <= 5 && d.rawBalanceMin < 0 &&
-        [DAY_STATUS.trabalhado, DAY_STATUS.ajustado, DAY_STATUS.falta].includes(d.status)
+        [DAY_STATUS.trabalhado, DAY_STATUS.ajustado, DAY_STATUS.falta].includes(d.status) && d.closed
     );
     let deficit = weekdays.reduce((s, d) => s + -d.rawBalanceMin, 0);
     const saturdays = weekDays.filter(
       (d) => d.weekday === 6 && d.workedMin > 0 && d.workedMin > d.expectedMin &&
-        [DAY_STATUS.trabalhado, DAY_STATUS.ajustado].includes(d.status)
+        [DAY_STATUS.trabalhado, DAY_STATUS.ajustado].includes(d.status) && d.closed
     );
     saturdays.forEach((sat) => {
       const surplus = sat.workedMin - sat.expectedMin;
@@ -205,7 +206,8 @@ function applySaturdayCompensation(days) {
 }
 
 export function computeEmployeeDays({ employee, store, punches, absences, vacations, adjustments, start, end, today = new Date() }) {
-  const todayStr = (today instanceof Date ? today : new Date()).toISOString().slice(0, 10);
+  const now = today instanceof Date ? today : new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const empPunches = punches.filter((p) => p.employee_id === employee.id);
   const empAbs = absences.filter((a) => a.employee_id === employee.id);
   const empVac = vacations.filter((v) => v.employee_id === employee.id);
@@ -222,6 +224,8 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
     const dow = cursor.getDay();
     const expectedMin = expectedMinutesForDay(store, dow);
     const isWeekend = expectedMin <= 0;
+    const isToday = ds === todayStr;
+    const isPast = ds < todayStr;
 
     const vac = empVac.find((v) => overlaps(v, ds));
     const abs = empAbs.find((a) => a.date === ds);
@@ -259,15 +263,27 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
       balanceMin = workedMin - expectedMin;
     } else if (isWeekend) {
       status = DAY_STATUS.folga;
+    } else if (isToday) {
+      // Dia atual sem marcações: em andamento, NÃO conta como falta.
+      status = DAY_STATUS.em_andamento;
     } else {
       status = DAY_STATUS.falta;
       balanceMin = -expectedMin;
     }
 
+    // Dia "fechado" (entra no saldo): dia passado, ou com saída batida, ou ajustado/justificado.
+    const hasExit = dayPunches.some((p) => p.punch_type === "exit" || p.punch_type === "out");
+    const closed =
+      status === DAY_STATUS.em_andamento
+        ? false
+        : status === DAY_STATUS.trabalhado
+          ? (isPast || hasExit)
+          : true;
+
     const rawBalanceMin = balanceMin;
     days.push({
       date: ds, weekday: dow, weekKey: weekStartKey(ds),
-      status, workedMin, expectedMin, balanceMin, rawBalanceMin,
+      status, workedMin, expectedMin, balanceMin, rawBalanceMin, closed,
       hours: workedMin / 60, balance: balanceMin / 60,
       note,
     });
@@ -277,11 +293,12 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
   applySaturdayCompensation(days);
 
   const counted = days.filter((d) =>
-    [DAY_STATUS.trabalhado, DAY_STATUS.ajustado, DAY_STATUS.falta, DAY_STATUS.folga_debitada].includes(d.status)
+    [DAY_STATUS.trabalhado, DAY_STATUS.ajustado, DAY_STATUS.falta, DAY_STATUS.folga_debitada].includes(d.status) &&
+    d.closed
   );
   const balanceMinTotal = counted.reduce((s, d) => s + d.balanceMin, 0);
   const balance = balanceMinTotal / 60;
-  const workedDays = days.filter((d) => d.status === DAY_STATUS.trabalhado || d.status === DAY_STATUS.ajustado).length;
+  const workedDays = days.filter((d) => (d.status === DAY_STATUS.trabalhado || d.status === DAY_STATUS.ajustado) && d.closed).length;
   const faltas = days.filter((d) => d.status === DAY_STATUS.falta).length;
   const justificados = days.filter((d) =>
     [DAY_STATUS.ferias, DAY_STATUS.atestado, DAY_STATUS.justificado].includes(d.status)
@@ -292,7 +309,7 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
   // o overtime abatido pelas folgas não é pago em dinheiro — evita cobrança dupla
   // (tempo de folga + pagamento da extra). Faltas NÃO abatem (são dívida separada).
   const overtimeWorkedMin = days
-    .filter((d) => d.balanceMin > 0 && (d.status === DAY_STATUS.trabalhado || d.status === DAY_STATUS.ajustado))
+    .filter((d) => d.balanceMin > 0 && (d.status === DAY_STATUS.trabalhado || d.status === DAY_STATUS.ajustado) && d.closed)
     .reduce((s, d) => s + d.balanceMin, 0);
   const folgaDebitMin = days
     .filter((d) => d.status === DAY_STATUS.folga_debitada)

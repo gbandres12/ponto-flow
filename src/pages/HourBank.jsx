@@ -4,7 +4,7 @@ import { useAuth } from "@/lib/AuthContext";
 import {
   Hourglass, TrendingUp, TrendingDown, Store, ArrowLeft, Loader2,
   Download, Pencil, UserX, Plane, FileText, ClipboardCheck, CalendarOff, Check, Lock,
-  AlertCircle, ChevronDown, Plus,
+  AlertCircle, ChevronDown, Plus, Clock,
 } from "lucide-react";
 import { computeEmployeeDays, periodRange, DAY_STATUS, incompletePunchDaysForEmployee } from "@/lib/hourBankCalc";
 import { exportFrequencySheet } from "@/lib/timesheetExport";
@@ -30,14 +30,17 @@ const STATUS_CHIP = {
   ajustado: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
   trabalhado: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
   falta: "bg-rose-500/10 text-rose-400 border-rose-500/20",
+  em_andamento: "bg-cyan-500/10 text-cyan-300 border-cyan-500/20",
 };
 const STATUS_ICON = {
   folga: CalendarOff, folga_debitada: CalendarOff, ferias: Plane, atestado: FileText,
   justificado: ClipboardCheck, trabalhado: Check, ajustado: Pencil, falta: UserX,
+  em_andamento: Clock,
 };
 const STATUS_LABEL = {
   folga: "Folga", folga_debitada: "Folga", ferias: "Férias", atestado: "Atestado",
   justificado: "Justificado", trabalhado: "Trabalhado", ajustado: "Ajustado", falta: "Falta",
+  em_andamento: "Em andamento",
 };
 
 export default function HourBank() {
