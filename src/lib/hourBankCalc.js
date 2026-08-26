@@ -304,22 +304,29 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
     [DAY_STATUS.ferias, DAY_STATUS.atestado, DAY_STATUS.justificado].includes(d.status)
   ).length;
 
-  // Horas extras a pagar (líquido da folga de compensação).
+  // Horas extras trabalhadas (BRUTO): soma dos saldos diários POSITIVOS
+  // ANTES da compensação semanal — coincide com a coluna "Saldo" do extrato.
+  const overtimeWorkedMin = days
+    .filter((d) => d.rawBalanceMin > 0 && (d.status === DAY_STATUS.trabalhado || d.status === DAY_STATUS.ajustado) && d.closed)
+    .reduce((s, d) => s + d.rawBalanceMin, 0);
+  // Após a compensação semanal (sábado abatendo déficit de seg-sex): só o excedente
+  // remanescente permanece como crédito — é o que efetivamente pode ser pago.
+  const overtimeAfterCompMin = days
+    .filter((d) => d.balanceMin > 0 && (d.status === DAY_STATUS.trabalhado || d.status === DAY_STATUS.ajustado) && d.closed)
+    .reduce((s, d) => s + d.balanceMin, 0);
+  const weeklyCompensationMin = Math.max(0, overtimeWorkedMin - overtimeAfterCompMin);
   // A "folga_debitada" consome o crédito de horas extras do banco (compensação):
   // o overtime abatido pelas folgas não é pago em dinheiro — evita cobrança dupla
   // (tempo de folga + pagamento da extra). Faltas NÃO abatem (são dívida separada).
-  const overtimeWorkedMin = days
-    .filter((d) => d.balanceMin > 0 && (d.status === DAY_STATUS.trabalhado || d.status === DAY_STATUS.ajustado) && d.closed)
-    .reduce((s, d) => s + d.balanceMin, 0);
   const folgaDebitMin = days
     .filter((d) => d.status === DAY_STATUS.folga_debitada)
     .reduce((s, d) => s + d.expectedMin, 0);
-  const overtimePayableMin = Math.max(0, overtimeWorkedMin - folgaDebitMin);
+  const overtimePayableMin = Math.max(0, overtimeAfterCompMin - folgaDebitMin);
 
   return {
     days, balance, balanceMin: balanceMinTotal,
     workedDays, faltas, justificados,
-    overtimeWorkedMin, folgaDebitMin, overtimePayableMin,
+    overtimeWorkedMin, weeklyCompensationMin, folgaDebitMin, overtimePayableMin,
     expected: weeklyExpectedHours(store), expectedMin: weeklyExpectedMinutes(store),
   };
 }

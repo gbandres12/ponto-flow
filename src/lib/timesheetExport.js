@@ -136,7 +136,7 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
   // trabalhado/ajustado contam horas, falta debita jornada, férias/atestado/folga são excluídos.
   const periodStart = start;
   const periodEnd = end;
-  const { balance: periodBalance, days: periodDays, overtimeWorkedMin, folgaDebitMin, overtimePayableMin } = computeEmployeeDays({
+  const { balance: periodBalance, days: periodDays, overtimeWorkedMin, weeklyCompensationMin, folgaDebitMin, overtimePayableMin } = computeEmployeeDays({
     employee, store, punches, absences: absences || [], vacations: vacations || [], adjustments,
     start: periodStart, end: periodEnd, today: new Date(),
   });
@@ -258,11 +258,10 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
   // Horas extras a pagar = overtime trabalhado líquido da folga de compensação.
   // Folgas de compensação consomem o crédito de extras — não são pagas em dinheiro.
   const extraPayStr = fmtDuration(overtimePayableMin) || "00:00";
-  if (folgaDebitMin > 0) {
-    doc.text(`Horas extras a pagar (líquido): ${extraPayStr}  ·  trabalhadas: ${fmtDuration(overtimeWorkedMin) || "00:00"}  ·  compensadas por folga: ${fmtDuration(folgaDebitMin)}`, m + cw * 0.5, bottomY + 5);
-  } else {
-    doc.text(`Horas extras a pagar: ${extraPayStr}`, m + cw * 0.5, bottomY + 5);
-  }
+  const footParts = [`a pagar (líquido): ${extraPayStr}`, `trabalhadas: ${fmtDuration(overtimeWorkedMin) || "00:00"}`];
+  if (weeklyCompensationMin > 0) footParts.push(`comp. semana: ${fmtDuration(weeklyCompensationMin)}`);
+  if (folgaDebitMin > 0) footParts.push(`comp. folga: ${fmtDuration(folgaDebitMin)}`);
+  doc.text(`Horas extras — ${footParts.join("  ·  ")}`, m + cw * 0.5, bottomY + 5);
 
   // assinatura do colaborador
   const fy = H - 8;
@@ -306,6 +305,9 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
     ["Valor de horas normais", fmtMoney(normalValue)],
     ["Horas extras trabalhadas (bruto)", `${fmtDuration(overtimeWorkedMin) || "00:00"} (${(overtimeWorkedMin / 60).toFixed(2)}h)`],
   ];
+  if (weeklyCompensationMin > 0) {
+    sumRows.push(["Compensadas na semana", `-${fmtDuration(weeklyCompensationMin) || "00:00"}`]);
+  }
   if (folgaDebitMin > 0) {
     sumRows.push(["Compensadas por folga", `-${fmtDuration(folgaDebitMin) || "00:00"}`]);
   }
