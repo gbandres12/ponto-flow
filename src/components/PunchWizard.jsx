@@ -37,6 +37,11 @@ export default function PunchWizard() {
   const [empSearch, setEmpSearch] = useState("");
   const [todayRecords, setTodayRecords] = useState([]);
   const [loadingToday, setLoadingToday] = useState(false);
+  // Aviso anti-confusão no quiosque compartilhado: se a última marcação do
+  // funcionário foi há menos de 1 minuto, pede confirmação antes de registrar
+  // a próxima (evita que alguém "reaproveite" o aparelho logo em seguida).
+  const MIN_GAP_MS = 60_000;
+  const [confirmGap, setConfirmGap] = useState(null);
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
@@ -180,9 +185,15 @@ export default function PunchWizard() {
   const meta = punchMeta(punchType);
   const stepIdx = STEPS.findIndex((s) => s.key === step);
 
-  async function handlePunch() {
+  function lastPunchOf(records) {
+    if (!records || records.length === 0) return null;
+    return [...records].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp))[records.length - 1];
+  }
+
+  async function doPunch() {
     if (!selectedStore || !selectedEmployee || !coords || !photoBlob || !scanned) return;
     setSubmitting(true);
+    setConfirmGap(null);
     try {
       const file = new File([photoBlob], `punch_${Date.now()}.jpg`, { type: "image/jpeg" });
       const { file_url } = await base44.integrations.Core.UploadFile({ file });
@@ -208,6 +219,23 @@ export default function PunchWizard() {
       setResult({ error: "Falha ao registrar ponto. Tente novamente." });
     }
     setSubmitting(false);
+  }
+
+  async function handlePunch() {
+    if (!selectedStore || !selectedEmployee || !coords || !photoBlob || !scanned) return;
+    const last = lastPunchOf(todayRecords);
+    if (last) {
+      const gap = Date.now() - new Date(last.timestamp).getTime();
+      if (gap < MIN_GAP_MS) {
+        setConfirmGap({
+          lastLabel: punchMeta(last.punch_type).label,
+          lastTime: new Date(last.timestamp).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }),
+          nextLabel: meta.label,
+        });
+        return;
+      }
+    }
+    doPunch();
   }
 
   function fullRestart() {
@@ -388,6 +416,37 @@ export default function PunchWizard() {
         <div className="flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-sm text-emerald-400">
           <span className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> {punchMeta(result.punchType).label} registrada com sucesso!</span>
           <button onClick={fullRestart} className="text-xs text-emerald-300 hover:text-white px-2 py-2 rounded-lg hover:bg-[hsl(0_0%_10%)] min-h-[44px]">Novo registro</button>
+        </div>
+      )}
+
+      {/* Confirmação anti-confusão (quiosque compartilhado) */}
+      {confirmGap && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setConfirmGap(null)}>
+          <div className="w-full max-w-sm rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-2 text-amber-400 mb-3">
+              <AlertTriangle className="w-5 h-5" />
+              <span className="font-medium">Aparelho em uso rápido</span>
+            </div>
+            <p className="text-sm text-[hsl(0_0%_80%)] leading-relaxed">
+              A última marcação foi <span className="text-white font-medium">{confirmGap.lastLabel}</span> às {confirmGap.lastTime},
+              há menos de 1 minuto. Confirma registrar <span className="text-white font-medium">{confirmGap.nextLabel}</span> agora?
+            </p>
+            <p className="text-xs text-[hsl(0_0%_63.9%)] mt-2">Se outra pessoa for usar o aparelho, ela deve selecionar o próprio nome no passo anterior.</p>
+            <div className="flex items-center gap-2 mt-5">
+              <button
+                onClick={() => setConfirmGap(null)}
+                className="flex-1 py-3 rounded-xl bg-[hsl(0_0%_10%)] text-sm text-[hsl(0_0%_80%)] hover:bg-[hsl(0_0%_14.9%)] min-h-[48px]"
+              >
+                Cancelar
+              </button>
+              <button
+                onClick={doPunch}
+                className="flex-1 py-3 rounded-xl bg-indigo-500 text-white text-sm font-medium hover:bg-indigo-400 min-h-[48px]"
+              >
+                Confirmar
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
