@@ -136,13 +136,15 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
   // trabalhado/ajustado contam horas, falta debita jornada, férias/atestado/folga são excluídos.
   const periodStart = start;
   const periodEnd = end;
-  const { balance: periodBalance, days: periodDays, overtimeWorkedMin, weeklyCompensationMin, folgaDebitMin, overtimePayableMin } = computeEmployeeDays({
+  const { balance: periodBalance, balanceMin: periodBalanceMin, days: periodDays, overtimeWorkedMin, weeklyCompensationMin, folgaDebitMin, overtimePayableMin } = computeEmployeeDays({
     employee, store, punches, absences: absences || [], vacations: vacations || [], adjustments,
     start: periodStart, end: periodEnd, today: new Date(),
   });
   const dayStatus = {};
   periodDays.forEach((d) => { dayStatus[d.date] = d; });
-  const saldoStr = `${periodBalance >= 0 ? "+" : ""}${periodBalance.toFixed(1)}h`;
+  // Saldo exibido em HH:mm (minutos inteiros) — evita o arredondamento decimal que
+  // fazia -5h39 aparecer como "-5.7h" no rodapé do extrato.
+  const saldoStr = fmtDuration(periodBalanceMin) || "00:00";
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(13);
