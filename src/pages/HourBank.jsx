@@ -183,15 +183,14 @@ export default function HourBank() {
         <div className="flex items-center gap-2 flex-wrap">
           <button
             onClick={() => handleExport(selected)}
-            disabled={selected.faltas > 0}
-            title={selected.faltas > 0 ? "Justifique todas as faltas antes de exportar o extrato" : "Exportar extrato de horas em PDF"}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 text-white text-sm font-medium hover:bg-emerald-400 disabled:opacity-40 disabled:cursor-not-allowed transition-colors min-h-[44px]"
+            title="Exportar extrato de horas em PDF"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 text-white text-sm font-medium hover:bg-emerald-400 transition-colors min-h-[44px]"
           >
             <Download className="w-4 h-4" /> Extrato ({period === "month" ? "mês" : "semana"})
           </button>
           {selected.faltas > 0 && (
             <span className="flex items-center gap-1.5 text-xs text-amber-400">
-              <Lock className="w-3.5 h-3.5" /> Justifique as {selected.faltas} falta(s) para liberar o extrato
+              <AlertCircle className="w-3.5 h-3.5" /> {selected.faltas} falta(s) não justificada(s) — constarão no extrato como débito de horas
             </span>
           )}
         </div>
