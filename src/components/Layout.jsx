@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Outlet, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { Clock, LayoutDashboard, History, Hourglass, FileCheck, CalendarDays, Users, Building2, Menu, X, ShieldCheck, KeyRound, Plane, Stethoscope, Wallet, Plus, BarChart3, Settings as SettingsIcon } from "lucide-react";
+import { Clock, LayoutDashboard, History, Hourglass, FileCheck, CalendarDays, Users, Building2, Menu, X, ShieldCheck, KeyRound, Plane, Stethoscope, Wallet, Plus, BarChart3, Settings as SettingsIcon, FileUp } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { loadAppTimezone } from "@/lib/timezone";
 
@@ -13,6 +13,7 @@ const navItems = [
   { to: "/historico", label: "Histórico", icon: History, historyOnly: true },
   { to: "/banco-horas", label: "Banco de Horas", icon: Hourglass, managerOnly: true },
   { to: "/ajustes", label: "Ajustes", icon: FileCheck, managerOnly: true },
+  { to: "/importar-folha", label: "Importar Folha", icon: FileUp, managerOnly: true },
   { to: "/ferias", label: "Férias & Licenças", icon: Plane, managerOnly: true },
   { to: "/atestados", label: "Atestados", icon: Stethoscope, managerOnly: true },
   { to: "/folha", label: "Folha & Custos", icon: Wallet, managerOnly: true },

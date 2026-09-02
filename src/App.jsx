@@ -25,6 +25,7 @@ import Payroll from '@/pages/Payroll';
 import Indicators from '@/pages/Indicators';
 import CalcTests from '@/pages/CalcTests';
 import Settings from '@/pages/Settings';
+import SheetImport from '@/pages/SheetImport';
 // Add page imports here
 
 const AuthenticatedApp = () => {
@@ -72,6 +73,7 @@ const AuthenticatedApp = () => {
         <Route path="/indicadores" element={<Indicators />} />
         <Route path="/testes-calculo" element={<CalcTests />} />
         <Route path="/configuracoes" element={<Settings />} />
+        <Route path="/importar-folha" element={<SheetImport />} />
       </Route>
       <Route path="*" element={<PageNotFound />} />
     </Routes>

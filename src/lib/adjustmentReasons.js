@@ -11,6 +11,7 @@ export const ADJUSTMENT_REASONS = [
   { key: "bank_compensation", label: "Banco de horas compensado" },
   { key: "training", label: "Treinamento" },
   { key: "external_meeting", label: "Reunião externa" },
+  { key: "legacy_sheet_import", label: "Importação de folha de ponto antiga" },
   { key: "other", label: "Outro" },
 ];
 

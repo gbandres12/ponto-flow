@@ -58,6 +58,7 @@
         "bank_compensation",
         "training",
         "external_meeting",
+        "legacy_sheet_import",
         "other"
       ]
     },
