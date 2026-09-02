@@ -7,6 +7,7 @@ import {
 import PunchCamera from "@/components/PunchCamera";
 import QrScanner from "@/components/QrScanner";
 import { nextPunchType, punchMeta, BTN_COLOR, CHIP_COLOR } from "@/lib/punchTypes";
+import { zonedClockStr, zonedDateLabel, zonedDateStr, zonedTimeStr, zonedTodayStr, loadAppTimezone } from "@/lib/timezone";
 
 const STEPS = [
   { key: "qr", label: "QR Code" },
@@ -47,6 +48,9 @@ export default function PunchWizard() {
     const t = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(t);
   }, []);
+
+  // Garante que o quiosque use o fuso fixo configurado antes de registrar.
+  useEffect(() => { loadAppTimezone(); }, []);
 
   function applyPosition(p) {
     setCoords({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy });
@@ -117,7 +121,7 @@ export default function PunchWizard() {
         const emps = await base44.entities.Employee.filter({ status: "active" });
         setEmployees(emps);
         // Carrega as marcacoes de hoje para mostrar o proximo passo de cada funcionario
-        const todayStr = new Date().toISOString().slice(0, 10);
+        const todayStr = zonedTodayStr();
         const todays = await base44.entities.PunchRecord.filter({ work_date: todayStr }).catch(() => []);
         const map = {};
         todays.forEach((r) => {
@@ -163,7 +167,7 @@ export default function PunchWizard() {
     setTodayRecords([]);
     setLoadingToday(true);
     setStep("face");
-    const today = new Date().toISOString().slice(0, 10);
+    const today = zonedTodayStr();
     base44.entities.PunchRecord
       .filter({ work_date: today, employee_id: emp.id })
       .then((recs) => {
@@ -205,7 +209,8 @@ export default function PunchWizard() {
         store_name: selectedStore.name,
         punch_type: punchType,
         timestamp: ts,
-        work_date: ts.slice(0, 10),
+        // Data de trabalho derivada do instante no fuso fixo — nunca da data UTC.
+        work_date: zonedDateStr(ts),
         latitude: coords.latitude,
         longitude: coords.longitude,
         location_accuracy: coords.accuracy,
@@ -229,7 +234,7 @@ export default function PunchWizard() {
       if (gap < MIN_GAP_MS) {
         setConfirmGap({
           lastLabel: punchMeta(last.punch_type).label,
-          lastTime: new Date(last.timestamp).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }),
+          lastTime: zonedTimeStr(last.timestamp),
           nextLabel: meta.label,
         });
         return;
@@ -242,7 +247,7 @@ export default function PunchWizard() {
     backToQr();
   }
 
-  const fmt = (d) => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const fmt = (d) => zonedClockStr(d);
 
   return (
     <div className="space-y-6">
@@ -255,7 +260,7 @@ export default function PunchWizard() {
       <div className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-gradient-to-br from-[hsl(0_0%_9%)] to-[hsl(0_0%_5%)] p-6 text-center">
         <div className="text-4xl font-display font-semibold tracking-tighter tabular-nums">{fmt(now)}</div>
         <div className="text-sm text-[hsl(0_0%_63.9%)] mt-1.5">
-          {now.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+          {zonedDateLabel(now)}
         </div>
         {/* GPS pill */}
         <div className="inline-flex items-center gap-1.5 mt-3 px-3 py-1 rounded-full bg-[hsl(0_0%_14.9%)] text-xs">

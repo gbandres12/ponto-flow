@@ -1,9 +1,10 @@
 import jsPDF from "jspdf";
 import { punchMeta } from "@/lib/punchTypes";
 import { buildDailyMap, overtimeMinutes, workedMinutes } from "@/lib/timesheetExport";
+import { zonedTimeStr, zonedDateTimeStr, zonedTodayStr } from "@/lib/timezone";
 
 function fmtTime(ts) {
-  return new Date(ts).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return zonedTimeStr(ts);
 }
 function pad(n) { return String(n).padStart(2, "0"); }
 function fmtDuration(min) {
@@ -27,7 +28,7 @@ export function exportHistoryReport({ records }) {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   doc.setTextColor(110);
-  doc.text(`Gerado em ${new Date().toLocaleString("pt-BR")}`, m, y);
+  doc.text(`Gerado em ${zonedDateTimeStr(new Date())} (fuso da operação)`, m, y);
   doc.setTextColor(0);
   y += 6;
 
@@ -125,5 +126,5 @@ export function exportHistoryReport({ records }) {
   doc.setFontSize(9);
   doc.text(`Total: ${records.length} marcação(ões) · ${fmtDuration(totalWorked)} trabalhadas · ${fmtDuration(totalExtra)} extras · ${storesSet.size} loja(s)`, m, y);
 
-  doc.save(`historico-ponto-${new Date().toISOString().slice(0, 10)}.pdf`);
+  doc.save(`historico-ponto-${zonedTodayStr()}.pdf`);
 }

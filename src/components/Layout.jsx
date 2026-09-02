@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { Outlet, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { Clock, LayoutDashboard, History, Hourglass, FileCheck, CalendarDays, Users, Building2, Menu, X, ShieldCheck, KeyRound, Plane, Stethoscope, Wallet, Plus, BarChart3 } from "lucide-react";
+import { Clock, LayoutDashboard, History, Hourglass, FileCheck, CalendarDays, Users, Building2, Menu, X, ShieldCheck, KeyRound, Plane, Stethoscope, Wallet, Plus, BarChart3, Settings as SettingsIcon } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
+import { loadAppTimezone } from "@/lib/timezone";
 
 const navItems = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true, managerOnly: true },
@@ -20,6 +21,7 @@ const navItems = [
   { to: "/lojas", label: "Lojas", icon: Building2, managerOnly: true },
   { to: "/jornada", label: "Jornada Semanal", icon: Clock, managerOnly: true },
   { to: "/onboarding", label: "Nova Loja", icon: Plus, managerOnly: true },
+  { to: "/configuracoes", label: "Configurações", icon: SettingsIcon, managerOnly: true },
 ];
 
 export default function Layout() {
@@ -47,6 +49,9 @@ export default function Layout() {
 
   // Fecha o menu mobile automaticamente ao trocar de rota
   useEffect(() => setOpen(false), [location.pathname]);
+
+  // Sincroniza o fuso fixo geral (fonte de verdade de datas/horas) neste dispositivo.
+  useEffect(() => { loadAppTimezone(); }, []);
 
   return (
     <div className="dark flex flex-col lg:flex-row min-h-screen bg-[hsl(0_0%_3.9%)] text-[hsl(0_0%_98%)] font-body">

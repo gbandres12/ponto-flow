@@ -2,10 +2,12 @@ import jsPDF from "jspdf";
 import { computeEmployeeDays, expectedHoursForDay } from "@/lib/hourBankCalc";
 import { punchMeta } from "@/lib/punchTypes";
 import { reasonDisplay } from "@/lib/adjustmentReasons";
+import { zonedTimeStr, zonedToISO, addDaysStr, dowOfDateStr } from "@/lib/timezone";
 
+// Hora exibida sempre no fuso fixo da operação.
 function fmtTime(ts) {
   if (!ts) return "";
-  return new Date(ts).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return zonedTimeStr(ts);
 }
 
 function pad(n) { return String(n).padStart(2, "0"); }
@@ -97,13 +99,11 @@ function fmtMoney(v) {
   return (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
+// Horário do ajuste interpretado no fuso fixo da operação (não do navegador).
 function timeOnDate(dateStr, timeStr) {
   if (!timeStr) return null;
-  const [h, m] = timeStr.split(":").map(Number);
-  if (Number.isNaN(h) || Number.isNaN(m)) return null;
-  const d = new Date(dateStr + "T00:00:00");
-  d.setHours(h, m, 0, 0);
-  return d;
+  const iso = zonedToISO(dateStr, timeStr);
+  return iso ? new Date(iso) : null;
 }
 
 export function exportFrequencySheet({ employee, store, start, end, punches, adjustments, vacations, absences }) {
@@ -113,8 +113,7 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
   const daily = buildDailyMap(punches);
   // Lista de datas do período (start..end) — suporta mês ou semana.
   const dateList = [];
-  { const c = new Date(start + "T00:00"); const e = new Date(end + "T00:00");
-    while (c <= e) { dateList.push(c.toISOString().slice(0, 10)); c.setDate(c.getDate() + 1); } }
+  { let ds = start; while (ds <= end) { dateList.push(ds); ds = addDaysStr(ds, 1); } }
   const dayCount = dateList.length;
   // Ajustes manuais do gerente (DayAdjustment) têm precedência sobre as marcações,
   // espelhando o cálculo do banco de horas. "worked" preenche os horários do dia;
@@ -204,8 +203,7 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
   let totalWorkedMin = 0;
   for (let i = 0; i < dayCount; i++) {
     const dstr = dateList[i];
-    const date = new Date(dstr + "T00:00");
-    const dow = date.getDay();
+    const dow = dowOfDateStr(dstr);
     const isSunday = dow === 0;
     const ry = headerBottom + i * rowH2;
     if (isSunday) {

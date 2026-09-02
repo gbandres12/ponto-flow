@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import { FileCheck, Clock, Check, X, Loader2, Plus } from "lucide-react";
+import { isoFromZonedInput, zonedDateTimeStr } from "@/lib/timezone";
 
 export default function Adjustments() {
   const { user } = useAuth();
@@ -32,7 +33,7 @@ export default function Adjustments() {
         employee_name: user?.full_name || user?.email || "Funcionário",
         store_id: storeIds[0] || "",
         reason: form.reason,
-        requested_timestamp: new Date(form.requested_timestamp).toISOString(),
+        requested_timestamp: isoFromZonedInput(form.requested_timestamp),
         status: "pending",
       });
       setForm({ reason: "", requested_timestamp: "" });
@@ -127,7 +128,7 @@ export default function Adjustments() {
                   </div>
                   <div className="flex items-center gap-1.5 text-xs text-[hsl(0_0%_63.9%)] mb-2">
                     <Clock className="w-3.5 h-3.5" />
-                    {r.requested_timestamp ? new Date(r.requested_timestamp).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—"}
+                    {r.requested_timestamp ? zonedDateTimeStr(r.requested_timestamp) : "—"}
                   </div>
                   <p className="text-sm text-[hsl(0_0%_80%)]">{r.reason}</p>
                 </div>

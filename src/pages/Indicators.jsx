@@ -3,6 +3,7 @@ import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import { computeEmployeeDays, periodRange } from "@/lib/hourBankCalc";
 import { fmtHoursHHmm } from "@/lib/hourFormat";
+import { zonedTodayStr } from "@/lib/timezone";
 import {
   BarChart3, Clock, UserX, FileCheck, Building2, Loader2, Store as StoreIcon, ChevronDown, ChevronRight, TrendingUp,
   FileText, Plane,
@@ -51,8 +52,7 @@ function statusCounts(days) {
 }
 
 function monthStr() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  return zonedTodayStr().slice(0, 7);
 }
 function monthLabel(ym) {
   const [y, m] = ym.split("-").map(Number);

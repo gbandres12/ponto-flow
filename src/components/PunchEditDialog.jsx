@@ -3,16 +3,16 @@ import { base44 } from "@/api/base44Client";
 import { Loader2, X, Save, AlertTriangle } from "lucide-react";
 import { punchMeta } from "@/lib/punchTypes";
 import ReasonPicker from "@/components/ReasonPicker";
+import { zonedInputFromISO, isoFromZonedInput, zonedDateStr } from "@/lib/timezone";
 
-function toLocalInput(iso) {
+// Exibe o instante no fuso fixo da operação — não no fuso do navegador do gestor.
+function toZonedInput(iso) {
   if (!iso) return "";
-  const d = new Date(iso);
-  const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 16);
+  return zonedInputFromISO(iso);
 }
 
 export default function PunchEditDialog({ record, onClose, onSaved }) {
-  const [value, setValue] = useState(toLocalInput(record?.timestamp));
+  const [value, setValue] = useState(toZonedInput(record?.timestamp));
   const [reasonKey, setReasonKey] = useState("");
   const [reasonText, setReasonText] = useState("");
   const [saving, setSaving] = useState(false);
@@ -28,14 +28,15 @@ export default function PunchEditDialog({ record, onClose, onSaved }) {
     setSaving(true);
     setError("");
     try {
-      const iso = new Date(value).toISOString();
+      const iso = isoFromZonedInput(value);
+      if (!iso) { setError("Data e hora inválidas."); setSaving(false); return; }
       const updated = await base44.entities.PunchRecord.update(record.id, {
         timestamp: iso,
-        work_date: iso.slice(0, 10),
+        work_date: zonedDateStr(iso),
         edit_reason_key: reasonKey,
         edit_reason: reasonText.trim(),
       });
-      onSaved && onSaved(updated || { ...record, timestamp: iso, work_date: iso.slice(0, 10) });
+      onSaved && onSaved(updated || { ...record, timestamp: iso, work_date: zonedDateStr(iso) });
       onClose && onClose();
     } catch {
       setError("Não foi possível salvar. Verifique suas permissões.");

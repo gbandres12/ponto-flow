@@ -8,21 +8,20 @@ import ReasonPicker from "@/components/ReasonPicker";
 import MissingPunches from "@/components/MissingPunches";
 import { punchMeta, CHIP_COLOR } from "@/lib/punchTypes";
 import { Image } from "@/components/ui/image";
+import { addDaysStr, dowOfDateStr, lastDayOfMonthStr, zonedTodayStr, zonedTimeStr, zonedDateTimeStr } from "@/lib/timezone";
 
-function todayStr() { return new Date().toISOString().slice(0, 10); }
-function monthStr() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
+function todayStr() { return zonedTodayStr(); }
+function monthStr() { return zonedTodayStr().slice(0, 7); }
 
 function computeRange(period, periodDate) {
   if (period === "day") return { start: periodDate, end: periodDate };
   if (period === "week") {
-    const d = new Date(periodDate + "T00:00");
-    const dow = (d.getDay() + 6) % 7; // segunda-feira = 0
-    const start = new Date(d); start.setDate(d.getDate() - dow);
-    const end = new Date(start); end.setDate(start.getDate() + 6);
-    return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
+    const offset = (dowOfDateStr(periodDate) + 6) % 7; // segunda-feira = 0
+    const start = addDaysStr(periodDate, -offset);
+    return { start, end: addDaysStr(start, 6) };
   }
   const [y, m] = periodDate.split("-").map(Number);
-  return { start: `${y}-${String(m).padStart(2, "0")}-01`, end: new Date(y, m, 0).toISOString().slice(0, 10) };
+  return { start: `${y}-${String(m).padStart(2, "0")}-01`, end: lastDayOfMonthStr(y, m) };
 }
 
 export default function TimeHistory() {
@@ -97,7 +96,7 @@ export default function TimeHistory() {
     if (filter !== "all" && r.punch_type !== filter) return false;
     if (storeFilter !== "all" && r.store_id !== storeFilter) return false;
     if (search) {
-      const d = new Date(r.timestamp).toLocaleString("pt-BR");
+      const d = zonedDateTimeStr(r.timestamp);
       const hay = `${d} ${r.employee_name || ""} ${r.store_name || ""}`.toLowerCase();
       return hay.includes(search.toLowerCase());
     }
@@ -332,7 +331,7 @@ export default function TimeHistory() {
                     </div>
                     <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
                       <div className="text-right">
-                        <div className="text-sm font-medium tabular-nums">{new Date(r.timestamp).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</div>
+                        <div className="text-sm font-medium tabular-nums">{zonedTimeStr(r.timestamp)}</div>
                       </div>
                       {canEdit && (
                         <button onClick={() => setEditing(r)} title="Editar horário" className="w-9 h-9 rounded-lg bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500/20 flex items-center justify-center transition-colors">
@@ -359,7 +358,7 @@ export default function TimeHistory() {
             <div className="flex items-center justify-between mb-3">
               <div>
                 <div className="text-sm font-medium">{photoView.employee_name || "Funcionário"}</div>
-                <div className="text-xs text-[hsl(0_0%_63.9%)]">{punchMeta(photoView.punch_type).label} · {new Date(photoView.timestamp).toLocaleString("pt-BR")}</div>
+                <div className="text-xs text-[hsl(0_0%_63.9%)]">{punchMeta(photoView.punch_type).label} · {zonedDateTimeStr(photoView.timestamp)}</div>
               </div>
               <button onClick={() => setPhotoView(null)} className="p-2 rounded-lg hover:bg-[hsl(0_0%_14.9%)]">
                 <X className="w-4 h-4" />

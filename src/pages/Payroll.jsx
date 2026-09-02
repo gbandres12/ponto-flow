@@ -5,6 +5,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGri
 import { effectiveSalary } from "@/lib/salaryCalc";
 import { fmtHoursHHmm } from "@/lib/hourFormat";
 import { computeEmployeeDays, periodRange } from "@/lib/hourBankCalc";
+import { zonedTodayStr } from "@/lib/timezone";
 
 const fmtMoney = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -41,10 +42,7 @@ export default function Payroll() {
   const [absences, setAbsences] = useState([]);
   const [vacations, setVacations] = useState([]);
   const [dayAdjustments, setDayAdjustments] = useState([]);
-  const [month, setMonth] = useState(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-  });
+  const [month, setMonth] = useState(() => zonedTodayStr().slice(0, 7));
 
   useEffect(() => {
     (async () => {

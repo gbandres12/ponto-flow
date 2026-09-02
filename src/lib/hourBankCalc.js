@@ -1,4 +1,5 @@
 import { kindLabel } from "@/lib/leaveKinds";
+import { addDaysStr, dowOfDateStr, lastDayOfMonthStr, zonedDateStr } from "@/lib/timezone";
 
 // Cálculo do banco de horas por funcionário.
 //
@@ -107,23 +108,19 @@ export function defaultWeeklySchedule() {
   };
 }
 
+// Datas do período como texto puro (YYYY-MM-DD) — sem conversões locais/UTC.
 export function periodRange(period, periodDate) {
   if (period === "week") {
-    const d = new Date(periodDate + "T00:00");
-    const dow = (d.getDay() + 6) % 7; // segunda = 0
-    const start = new Date(d); start.setDate(d.getDate() - dow);
-    const end = new Date(start); end.setDate(start.getDate() + 6);
-    return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
+    const offset = (dowOfDateStr(periodDate) + 6) % 7; // segunda = 0
+    const start = addDaysStr(periodDate, -offset);
+    return { start, end: addDaysStr(start, 6) };
   }
   const [y, m] = periodDate.split("-").map(Number);
-  return { start: `${y}-${String(m).padStart(2, "0")}-01`, end: new Date(y, m, 0).toISOString().slice(0, 10) };
+  return { start: `${y}-${String(m).padStart(2, "0")}-01`, end: lastDayOfMonthStr(y, m) };
 }
 
 function overlaps(vacation, dateStr) {
-  const d = new Date(dateStr + "T00:00");
-  const s = new Date(vacation.start_date + "T00:00");
-  const e = new Date(vacation.end_date + "T00:00");
-  return d >= s && d <= e;
+  return dateStr >= vacation.start_date && dateStr <= vacation.end_date;
 }
 
 // Minutos efetivamente trabalhados no dia a partir das marcações (inteiro).
@@ -159,12 +156,9 @@ export function dayWorkedMinutes(recs) {
 
 // Chave de semana (segunda como início) para agrupar compensação semanal.
 function weekStartKey(dateStr) {
-  const d = new Date(dateStr + "T00:00");
-  const dow = d.getDay(); // 0=dom
+  const dow = dowOfDateStr(dateStr); // 0=dom
   const offset = dow === 0 ? 6 : dow - 1;
-  const monday = new Date(d);
-  monday.setDate(d.getDate() - offset);
-  return monday.toISOString().slice(0, 10);
+  return addDaysStr(dateStr, -offset);
 }
 
 // Realoca o EXCEDENTE do sábado para abater o déficit de seg-sex da mesma semana.
@@ -207,7 +201,8 @@ function applySaturdayCompensation(days) {
 
 export function computeEmployeeDays({ employee, store, punches, absences, vacations, adjustments, start, end, today = new Date() }) {
   const now = today instanceof Date ? today : new Date();
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  // "Hoje" no fuso fixo da operação — nunca no fuso do navegador.
+  const todayStr = zonedDateStr(now);
   const empPunches = punches.filter((p) => p.employee_id === employee.id);
   const empAbs = absences.filter((a) => a.employee_id === employee.id);
   const empVac = vacations.filter((v) => v.employee_id === employee.id);
@@ -217,11 +212,10 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
   // Funcionário recém-contratado: só conta a partir da data de admissão.
   const hireDate = employee?.hire_date;
   const effectiveStart = hireDate && hireDate > start ? hireDate : start;
-  const cursor = new Date(effectiveStart + "T00:00");
-  while (cursor.toISOString().slice(0, 10) <= end) {
-    const ds = cursor.toISOString().slice(0, 10);
+  let ds = effectiveStart;
+  while (ds <= end) {
     if (ds > todayStr) break; // futuro: ignora
-    const dow = cursor.getDay();
+    const dow = dowOfDateStr(ds);
     const expectedMin = expectedMinutesForDay(store, dow);
     const isWeekend = expectedMin <= 0;
     const isToday = ds === todayStr;
@@ -287,7 +281,7 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
       hours: workedMin / 60, balance: balanceMin / 60,
       note,
     });
-    cursor.setDate(cursor.getDate() + 1);
+    ds = addDaysStr(ds, 1);
   }
 
   applySaturdayCompensation(days);

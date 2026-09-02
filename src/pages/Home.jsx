@@ -4,6 +4,7 @@ import { Clock, LogIn, LogOut, Hourglass, FileCheck, MapPin, TrendingUp } from "
 import StatCard from "@/components/StatCard";
 import { punchMeta, CHIP_COLOR } from "@/lib/punchTypes";
 import { Link } from "react-router-dom";
+import { zonedTodayStr, zonedTimeStr } from "@/lib/timezone";
 
 export default function Home() {
   const [stats, setStats] = useState({ today: [], total: 0, pending: 0, balance: 0 });
@@ -12,7 +13,7 @@ export default function Home() {
   useEffect(() => {
     (async () => {
       try {
-        const today = new Date().toISOString().slice(0, 10);
+        const today = zonedTodayStr();
         const recs = await base44.entities.PunchRecord.filter({ work_date: today }, "timestamp");
         const all = await base44.entities.PunchRecord.list("-timestamp", 50);
         const adj = await base44.entities.AdjustmentRequest.filter({ status: "pending" });
@@ -38,8 +39,8 @@ export default function Home() {
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard icon={LogIn} label="Entrada hoje" value={lastIn ? new Date(lastIn.timestamp).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "—"} accent="emerald" />
-        <StatCard icon={LogOut} label="Saída hoje" value={lastOut ? new Date(lastOut.timestamp).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "—"} accent="rose" />
+        <StatCard icon={LogIn} label="Entrada hoje" value={lastIn ? zonedTimeStr(lastIn.timestamp) : "—"} accent="emerald" />
+        <StatCard icon={LogOut} label="Saída hoje" value={lastOut ? zonedTimeStr(lastOut.timestamp) : "—"} accent="rose" />
         <StatCard icon={Clock} label="Registros" value={stats.total} accent="indigo" sub="total de marcações" />
         <StatCard icon={FileCheck} label="Ajustes pendentes" value={stats.pending} accent="amber" />
       </div>
@@ -85,7 +86,7 @@ export default function Home() {
                     </div>
                   </div>
                   <div className="text-sm tabular-nums text-[hsl(0_0%_63.9%)]">
-                    {new Date(r.timestamp).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+                    {zonedTimeStr(r.timestamp)}
                   </div>
                 </div>
               ))}
