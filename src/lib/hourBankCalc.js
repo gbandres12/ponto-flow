@@ -1,5 +1,5 @@
 import { kindLabel } from "@/lib/leaveKinds";
-import { addDaysStr, dowOfDateStr, lastDayOfMonthStr, zonedDateStr } from "@/lib/timezone";
+import { addDaysStr, dowOfDateStr, lastDayOfMonthStr, zonedDateStr, zonedTodayStr } from "@/lib/timezone";
 
 // Cálculo do banco de horas por funcionário.
 //
@@ -110,6 +110,8 @@ export function defaultWeeklySchedule() {
 
 // Datas do período como texto puro (YYYY-MM-DD) — sem conversões locais/UTC.
 export function periodRange(period, periodDate) {
+  // Período vazio/inválido (ex.: campo de mês limpo pelo usuário) cai no dia corrente.
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(periodDate || "")) periodDate = zonedTodayStr();
   if (period === "week") {
     const offset = (dowOfDateStr(periodDate) + 6) % 7; // segunda = 0
     const start = addDaysStr(periodDate, -offset);

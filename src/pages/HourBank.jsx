@@ -358,7 +358,7 @@ export default function HourBank() {
         <input
           type={period === "month" ? "month" : "date"}
           value={periodDate}
-          onChange={(e) => setPeriodDate(e.target.value)}
+          onChange={(e) => setPeriodDate(e.target.value || (period === "month" ? monthStr() : todayStr()))}
           className="px-3 py-1.5 rounded-lg bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-xs focus:outline-none focus:border-indigo-500"
         />
         <span className="text-[11px] text-[hsl(0_0%_63.9%)]">{period === "month" ? monthLabel(periodDate) : `${range.start} a ${range.end}`}</span>
