@@ -110,6 +110,8 @@ export function defaultWeeklySchedule() {
 
 // Datas do período como texto puro (YYYY-MM-DD) — sem conversões locais/UTC.
 export function periodRange(period, periodDate) {
+  // Seletor de mês entrega "YYYY-MM" — normaliza para o primeiro dia do mês.
+  if (/^\d{4}-\d{2}$/.test(periodDate || "")) periodDate = `${periodDate}-01`;
   // Período vazio/inválido (ex.: campo de mês limpo pelo usuário) cai no dia corrente.
   if (!/^\d{4}-\d{2}-\d{2}$/.test(periodDate || "")) periodDate = zonedTodayStr();
   if (period === "week") {
