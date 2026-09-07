@@ -2,7 +2,7 @@ import React, { useEffect, useState, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import {
-  Hourglass, TrendingUp, TrendingDown, Store, ArrowLeft, Loader2,
+  Hourglass, TrendingUp, TrendingDown, Store, ArrowLeft, Loader2, PartyPopper,
   Download, Pencil, UserX, Plane, FileText, ClipboardCheck, CalendarOff, Check, Lock,
   AlertCircle, ChevronDown, Plus, Clock,
 } from "lucide-react";
@@ -23,6 +23,7 @@ function monthLabel(ym) {
 }
 
 const STATUS_CHIP = {
+  feriado: "bg-violet-500/10 text-violet-400 border-violet-500/20",
   folga: "bg-slate-500/10 text-slate-400 border-slate-500/20",
   folga_debitada: "bg-amber-500/10 text-amber-400 border-amber-500/20",
   ferias: "bg-indigo-500/10 text-indigo-400 border-indigo-500/20",
@@ -34,12 +35,12 @@ const STATUS_CHIP = {
   em_andamento: "bg-cyan-500/10 text-cyan-300 border-cyan-500/20",
 };
 const STATUS_ICON = {
-  folga: CalendarOff, folga_debitada: CalendarOff, ferias: Plane, atestado: FileText,
+  feriado: PartyPopper, folga: CalendarOff, folga_debitada: CalendarOff, ferias: Plane, atestado: FileText,
   justificado: ClipboardCheck, trabalhado: Check, ajustado: Pencil, falta: UserX,
   em_andamento: Clock,
 };
 const STATUS_LABEL = {
-  folga: "Folga", folga_debitada: "Folga", ferias: "Férias", atestado: "Atestado",
+  feriado: "Feriado", folga: "Folga", folga_debitada: "Folga", ferias: "Férias", atestado: "Atestado",
   justificado: "Justificado", trabalhado: "Trabalhado", ajustado: "Ajustado", falta: "Falta",
   em_andamento: "Em andamento",
 };
@@ -55,6 +56,7 @@ export default function HourBank() {
   const [absences, setAbsences] = useState([]);
   const [vacations, setVacations] = useState([]);
   const [adjustments, setAdjustments] = useState([]);
+  const [holidays, setHolidays] = useState([]);
 
   const [period, setPeriod] = useState("month");
   const [periodDate, setPeriodDate] = useState(monthStr());
@@ -71,13 +73,14 @@ export default function HourBank() {
   async function loadAll() {
     setLoading(true);
     try {
-      const [emps, sts, recs, abs, vac, adj] = await Promise.all([
+      const [emps, sts, recs, abs, vac, adj, hol] = await Promise.all([
         base44.entities.Employee.list("-created_date", 500),
         base44.entities.Store.list("name"),
         base44.entities.PunchRecord.list("-timestamp", 3000),
         base44.entities.Absence.list("-created_date", 1000).catch(() => []),
         base44.entities.Vacation.list("-created_date", 1000).catch(() => []),
         base44.entities.DayAdjustment.list("-created_date", 2000).catch(() => []),
+        base44.entities.Holiday.list("date", 1000).catch(() => []),
       ]);
       setEmployees(emps);
       setStores(sts);
@@ -85,6 +88,7 @@ export default function HourBank() {
       setAbsences(abs);
       setVacations(vac);
       setAdjustments(adj);
+      setHolidays(hol);
     } catch {}
     setLoading(false);
   }
@@ -99,13 +103,13 @@ export default function HourBank() {
       .map((emp) => {
         const store = stores.find((s) => s.id === emp.store_id);
         const res = computeEmployeeDays({
-          employee: emp, store, punches, absences, vacations, adjustments,
+          employee: emp, store, punches, absences, vacations, adjustments, holidays,
           start: range.start, end: range.end, today,
         });
         const incomplete = incompletePunchDaysForEmployee(punches, emp.id, range.start, range.end);
         return { emp, store, ...res, incomplete };
       });
-  }, [employees, punches, absences, vacations, adjustments, stores, range]);
+  }, [employees, punches, absences, vacations, adjustments, holidays, stores, range]);
 
   const filtered = summaries
     .filter((s) => storeFilter === "all" || s.emp.store_id === storeFilter)
@@ -146,6 +150,7 @@ export default function HourBank() {
       adjustments: adjustments.filter((a) => a.employee_id === s.emp.id),
       vacations: vacations.filter((v) => v.employee_id === s.emp.id),
       absences: absences.filter((a) => a.employee_id === s.emp.id),
+      holidays,
     });
   }
 
@@ -192,6 +197,11 @@ export default function HourBank() {
           {selected.faltas > 0 && (
             <span className="flex items-center gap-1.5 text-xs text-amber-400">
               <AlertCircle className="w-3.5 h-3.5" /> {selected.faltas} falta(s) não justificada(s) — constarão no extrato como débito de horas
+            </span>
+          )}
+          {selected.holidayWorkedMin > 0 && (
+            <span className="flex items-center gap-1.5 text-xs text-violet-400">
+              <PartyPopper className="w-3.5 h-3.5" /> {minToHHmm(selected.holidayWorkedMin)} em feriado — a pagar à parte
             </span>
           )}
         </div>

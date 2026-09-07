@@ -23,6 +23,7 @@ import { addDaysStr, dowOfDateStr, lastDayOfMonthStr, zonedDateStr, zonedTodaySt
 //    da mesma semana (compensação). Apenas o excedente remanescente fica como saldo positivo.
 
 export const DAY_STATUS = {
+  feriado: "feriado",
   folga: "folga",
   folga_debitada: "folga_debitada",
   ferias: "ferias",
@@ -177,7 +178,7 @@ function applySaturdayCompensation(days) {
     );
     let deficit = weekdays.reduce((s, d) => s + -d.rawBalanceMin, 0);
     const saturdays = weekDays.filter(
-      (d) => d.weekday === 6 && d.workedMin > 0 && d.workedMin > d.expectedMin &&
+      (d) => d.weekday === 6 && !d.isHoliday && d.workedMin > 0 && d.workedMin > d.expectedMin &&
         [DAY_STATUS.trabalhado, DAY_STATUS.ajustado].includes(d.status) && d.closed
     );
     saturdays.forEach((sat) => {
@@ -203,7 +204,18 @@ function applySaturdayCompensation(days) {
   });
 }
 
-export function computeEmployeeDays({ employee, store, punches, absences, vacations, adjustments, start, end, today = new Date() }) {
+// Feriado em vigor na data para a loja do funcionário: vale a lista geral
+// (sem loja vinculada) e os feriados da própria loja. Recorrentes
+// ("repete todo ano") casam pelo dia/mês em qualquer ano.
+export function findHoliday(holidays, dateStr, storeId) {
+  return (holidays || []).find(
+    (h) =>
+      (!h.store_id || h.store_id === storeId) &&
+      (h.date === dateStr || (!!h.recurring && String(h.date).slice(5) === dateStr.slice(5)))
+  ) || null;
+}
+
+export function computeEmployeeDays({ employee, store, punches, absences, vacations, adjustments, holidays = [], start, end, today = new Date() }) {
   const now = today instanceof Date ? today : new Date();
   // "Hoje" no fuso fixo da operação — nunca no fuso do navegador.
   const todayStr = zonedDateStr(now);
@@ -220,7 +232,9 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
   while (ds <= end) {
     if (ds > todayStr) break; // futuro: ignora
     const dow = dowOfDateStr(ds);
-    const expectedMin = expectedMinutesForDay(store, dow);
+    const holiday = findHoliday(holidays, ds, employee?.store_id);
+    // Feriado: jornada esperada zero — ninguém é debitado por não trabalhar.
+    const expectedMin = holiday ? 0 : expectedMinutesForDay(store, dow);
     const isWeekend = expectedMin <= 0;
     const isToday = ds === todayStr;
     const isPast = ds < todayStr;
@@ -242,7 +256,8 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
       if (adj.kind === "worked") {
         workedMin = Math.round((Number(adj.hours) || 0) * 60);
         status = DAY_STATUS.ajustado;
-        balanceMin = workedMin - expectedMin;
+        // Feriado: horas ficam fora do saldo do banco (pagas à parte).
+        balanceMin = holiday ? 0 : workedMin - expectedMin;
         note = adj.reason || "Ajuste manual";
       } else if (adj.kind === "ferias") {
         status = DAY_STATUS.ferias;
@@ -251,6 +266,9 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
         status = DAY_STATUS.folga_debitada;
         balanceMin = -expectedMin;
         note = adj.reason || "Folga";
+      } else if (adj.kind === "feriado") {
+        status = DAY_STATUS.feriado;
+        note = adj.reason || "Feriado";
       } else {
         status = DAY_STATUS.justificado;
         note = adj.reason || "Falta justificada";
@@ -258,7 +276,16 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
     } else if (dayPunches.length > 0) {
       workedMin = dayWorkedMinutes(dayPunches);
       status = DAY_STATUS.trabalhado;
-      balanceMin = workedMin - expectedMin;
+      if (holiday) {
+        // Trabalhou no feriado: horas fora do saldo do banco —
+        // somadas em holidayWorkedMin para pagamento à parte.
+        note = holiday.name || "Feriado";
+      } else {
+        balanceMin = workedMin - expectedMin;
+      }
+    } else if (holiday) {
+      status = DAY_STATUS.feriado;
+      note = holiday.name || "Feriado";
     } else if (isWeekend) {
       status = DAY_STATUS.folga;
     } else if (isToday) {
@@ -280,7 +307,7 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
 
     const rawBalanceMin = balanceMin;
     days.push({
-      date: ds, weekday: dow, weekKey: weekStartKey(ds),
+      date: ds, weekday: dow, weekKey: weekStartKey(ds), isHoliday: !!holiday,
       status, workedMin, expectedMin, balanceMin, rawBalanceMin, closed,
       hours: workedMin / 60, balance: balanceMin / 60,
       note,
@@ -301,6 +328,12 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
   const justificados = days.filter((d) =>
     [DAY_STATUS.ferias, DAY_STATUS.atestado, DAY_STATUS.justificado].includes(d.status)
   ).length;
+
+  // Horas em FERIADO: não entram no saldo do banco nem nas extras comuns —
+  // somadas à parte para reconciliação na folha.
+  const holidayWorkedMin = days
+    .filter((d) => d.isHoliday && d.closed && [DAY_STATUS.trabalhado, DAY_STATUS.ajustado].includes(d.status))
+    .reduce((s, d) => s + d.workedMin, 0);
 
   // Horas extras trabalhadas (BRUTO): soma dos saldos diários POSITIVOS
   // ANTES da compensação semanal — coincide com a coluna "Saldo" do extrato.
@@ -323,7 +356,7 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
 
   return {
     days, balance, balanceMin: balanceMinTotal,
-    workedDays, faltas, justificados,
+    workedDays, faltas, justificados, holidayWorkedMin,
     overtimeWorkedMin, weeklyCompensationMin, folgaDebitMin, overtimePayableMin,
     expected: weeklyExpectedHours(store), expectedMin: weeklyExpectedMinutes(store),
   };

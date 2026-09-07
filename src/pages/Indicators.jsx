@@ -40,9 +40,10 @@ const STATUS_SUMMARY = [
   { key: "atestado", label: "Atest.", color: "bg-amber-500/15 text-amber-400" },
   { key: "justificado", label: "Justif.", color: "bg-sky-500/15 text-sky-400" },
   { key: "em_andamento", label: "Andam.", color: "bg-cyan-500/15 text-cyan-300" },
+  { key: "feriado", label: "Feriado", color: "bg-violet-500/15 text-violet-400" },
 ];
 function statusCounts(days) {
-  const c = { trabalhado: 0, falta: 0, folga: 0, ferias: 0, atestado: 0, justificado: 0, em_andamento: 0 };
+  const c = { trabalhado: 0, falta: 0, folga: 0, ferias: 0, atestado: 0, justificado: 0, em_andamento: 0, feriado: 0 };
   days.forEach((d) => {
     if (d.status === "trabalhado" || d.status === "ajustado") c.trabalhado++;
     else if (d.status === "folga" || d.status === "folga_debitada") c.folga++;
@@ -73,6 +74,7 @@ export default function Indicators() {
   const [absences, setAbsences] = useState([]);
   const [vacations, setVacations] = useState([]);
   const [dayAdjustments, setDayAdjustments] = useState([]);
+  const [holidays, setHolidays] = useState([]);
   const [pendingAdj, setPendingAdj] = useState([]);
   const [month, setMonth] = useState(monthStr());
   const [openStore, setOpenStore] = useState(null);
@@ -82,7 +84,7 @@ export default function Indicators() {
     if (!canView) { setLoading(false); return; }
     (async () => {
       try {
-        const [emps, sts, recs, abs, vac, dayAdj, pend] = await Promise.all([
+        const [emps, sts, recs, abs, vac, dayAdj, pend, hol] = await Promise.all([
           base44.entities.Employee.list("-created_date", 500),
           base44.entities.Store.list("name"),
           base44.entities.PunchRecord.list("-timestamp", 3000),
@@ -90,6 +92,7 @@ export default function Indicators() {
           base44.entities.Vacation.list("-created_date", 1000).catch(() => []),
           base44.entities.DayAdjustment.list("-created_date", 2000).catch(() => []),
           base44.entities.AdjustmentRequest.filter({ status: "pending" }).catch(() => []),
+          base44.entities.Holiday.list("date", 1000).catch(() => []),
         ]);
         setEmployees(emps);
         setStores(sts);
@@ -98,6 +101,7 @@ export default function Indicators() {
         setVacations(vac);
         setDayAdjustments(dayAdj);
         setPendingAdj(pend);
+        setHolidays(hol);
       } catch {}
       setLoading(false);
     })();
@@ -116,7 +120,7 @@ export default function Indicators() {
       storeEmps.forEach((emp) => {
         const res = computeEmployeeDays({
           employee: emp, store, punches, absences, vacations,
-          adjustments: dayAdjustments, start: range.start, end: range.end, today,
+          adjustments: dayAdjustments, holidays, start: range.start, end: range.end, today,
         });
         // Horas extras a pagar = overtime trabalhado líquido da folga de compensação.
         const empOvertime = res.overtimePayableMin / 60;
@@ -137,7 +141,7 @@ export default function Indicators() {
       perEmp.sort((a, b) => b.faltas - a.faltas || b.overtime - a.overtime);
       return { store, overtime, faltas, pending: pending.length, pendingItems: pending, perEmp };
     }).filter((s) => s.storeEmpsCount !== 0 || true); // mantém todas com dados
-  }, [stores, employees, punches, absences, vacations, dayAdjustments, pendingAdj, range, today]);
+  }, [stores, employees, punches, absences, vacations, dayAdjustments, holidays, pendingAdj, range, today]);
 
   const totals = useMemo(() => ({
     overtime: storeStats.reduce((s, x) => s + x.overtime, 0),

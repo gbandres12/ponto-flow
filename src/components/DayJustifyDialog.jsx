@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
-import { Loader2, X, Trash2, Pencil, Clock, ShieldOff } from "lucide-react";
+import { Loader2, X, Trash2, Pencil, Clock, ShieldOff, PartyPopper } from "lucide-react";
 import ReasonPicker from "@/components/ReasonPicker";
 import { expectedHoursForDay } from "@/lib/hourBankCalc";
 
@@ -30,6 +30,7 @@ const KINDS = [
   { k: "justified_absence", label: "Falta justificada", color: "sky" },
   { k: "ferias", label: "Férias", color: "indigo" },
   { k: "folga", label: "Folga", color: "amber" },
+  { k: "feriado", label: "Feriado", color: "violet" },
 ];
 
 export default function DayJustifyDialog({ employee, store, date, existing, onClose, onSaved }) {
@@ -122,6 +123,7 @@ export default function DayJustifyDialog({ employee, store, date, existing, onCl
 
   const dateLabel = new Date(date + "T00:00").toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
   const suspended = kind === "justified_absence" || kind === "ferias";
+  const holidayKind = kind === "feriado";
   const debited = kind === "folga";
   const expectedHours = expectedHoursForDay(store, new Date(date + "T00:00").getDay());
 
@@ -142,7 +144,7 @@ export default function DayJustifyDialog({ employee, store, date, existing, onCl
         </div>
 
         <div className="space-y-4">
-          <div className="grid grid-cols-4 gap-2">
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
             {KINDS.map((k) => (
               <button
                 key={k.k}
@@ -152,6 +154,7 @@ export default function DayJustifyDialog({ employee, store, date, existing, onCl
                     ? k.color === "emerald" ? "bg-emerald-500 text-white"
                       : k.color === "sky" ? "bg-sky-500 text-white"
                       : k.color === "amber" ? "bg-amber-500 text-white"
+                      : k.color === "violet" ? "bg-violet-500 text-white"
                       : "bg-indigo-500 text-white"
                     : "bg-[hsl(0_0%_10%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white"
                 }`}
@@ -187,6 +190,18 @@ export default function DayJustifyDialog({ employee, store, date, existing, onCl
               <div className="text-xs text-sky-300">
                 <div className="font-medium">{kind === "ferias" ? "Férias — dia suspenso do cálculo" : "Falta justificada — dia suspenso do cálculo"}</div>
                 <div className="text-sky-400/80 mt-0.5">Não debita a jornada esperada de 8h no histórico da movimentação.</div>
+              </div>
+            </div>
+          )}
+
+          {holidayKind && (
+            <div className="flex items-start gap-2.5 rounded-xl bg-violet-500/10 border border-violet-500/20 px-3 py-3">
+              <PartyPopper className="w-4 h-4 text-violet-400 mt-0.5 shrink-0" />
+              <div className="text-xs text-violet-300">
+                <div className="font-medium">Feriado — ninguém é debitado</div>
+                <div className="text-violet-400/80 mt-0.5">
+                  Quem não veio não perde horas. Quem trabalhou deve ser lançado como "Trabalhou": as horas entram destacadas para pagamento à parte.
+                </div>
               </div>
             </div>
           )}

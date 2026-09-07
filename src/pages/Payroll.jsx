@@ -42,18 +42,20 @@ export default function Payroll() {
   const [absences, setAbsences] = useState([]);
   const [vacations, setVacations] = useState([]);
   const [dayAdjustments, setDayAdjustments] = useState([]);
+  const [holidays, setHolidays] = useState([]);
   const [month, setMonth] = useState(() => zonedTodayStr().slice(0, 7));
 
   useEffect(() => {
     (async () => {
       try {
-        const [emps, sts, recs, abs, vac, adj] = await Promise.all([
+        const [emps, sts, recs, abs, vac, adj, hol] = await Promise.all([
           base44.entities.Employee.list("-created_date", 500),
           base44.entities.Store.list("name"),
           base44.entities.PunchRecord.list("-timestamp", 2000),
           base44.entities.Absence.list("-created_date", 1000).catch(() => []),
           base44.entities.Vacation.list("-created_date", 1000).catch(() => []),
           base44.entities.DayAdjustment.list("-created_date", 2000).catch(() => []),
+          base44.entities.Holiday.list("date", 1000).catch(() => []),
         ]);
         setEmployees(emps);
         setStores(sts);
@@ -61,6 +63,7 @@ export default function Payroll() {
         setAbsences(abs);
         setVacations(vac);
         setDayAdjustments(adj);
+        setHolidays(hol);
       } catch {}
       setLoading(false);
     })();
@@ -72,10 +75,11 @@ export default function Payroll() {
     const store = stores.find((s) => s.id === emp.store_id);
     // Horas extras a pagar = overtime trabalhado líquido da folga de compensação.
     const res = computeEmployeeDays({
-      employee: emp, store, punches, absences, vacations, adjustments: dayAdjustments,
+      employee: emp, store, punches, absences, vacations, adjustments: dayAdjustments, holidays,
       start: range.start, end: range.end, today: new Date(),
     });
     const extraMin = res.overtimePayableMin;
+    const holidayMin = res.holidayWorkedMin;
     const eff = effectiveSalary(emp.base_salary, emp.additional_percent);
     const overtimeRate = Number(emp.overtime_rate) || 0;
     const overtimeValue = (extraMin / 60) * overtimeRate;
@@ -84,9 +88,10 @@ export default function Payroll() {
     const total = eff + overtimeValue + transport + meal;
     return {
       id: emp.id, name: emp.full_name, role: emp.role, status: emp.status,
-      store_name: store?.name || "—", eff, overtimeHours: extraMin / 60, overtimeValue, transport, meal, total,
+      store_name: store?.name || "—", eff, overtimeHours: extraMin / 60, overtimeValue,
+      holidayHours: holidayMin / 60, transport, meal, total,
     };
-  }), [employees, punches, absences, vacations, dayAdjustments, stores, range]);
+  }), [employees, punches, absences, vacations, dayAdjustments, holidays, stores, range]);
 
   const activeRows = rows
     .filter((r) => r.status !== "terminated")
@@ -185,6 +190,7 @@ export default function Payroll() {
                 <th className="p-3 font-medium">Loja</th>
                 <th className="p-3 font-medium text-right">Salário efetivo</th>
                 <th className="p-3 font-medium text-right">Horas extras</th>
+                <th className="p-3 font-medium text-right">Feriado (à parte)</th>
                 <th className="p-3 font-medium text-right">Benefícios</th>
                 <th className="p-3 font-medium text-right">Custo total</th>
               </tr>
@@ -202,6 +208,7 @@ export default function Payroll() {
                     <div className="text-amber-400">{fmtMoney(r.overtimeValue)}</div>
                     <div className="text-[11px] text-[hsl(0_0%_45%)]">{fmtHoursHHmm(r.overtimeHours)}</div>
                   </td>
+                  <td className="p-3 text-right tabular-nums text-violet-400">{r.holidayHours > 0 ? fmtHoursHHmm(r.holidayHours) : "—"}</td>
                   <td className="p-3 text-right tabular-nums">{fmtMoney(r.transport + r.meal)}</td>
                   <td className="p-3 text-right tabular-nums font-medium">{fmtMoney(r.total)}</td>
                 </tr>
@@ -209,7 +216,7 @@ export default function Payroll() {
             </tbody>
             <tfoot>
               <tr className="border-t border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_5%)]">
-                <td className="p-3 font-semibold" colSpan={5}>Total da folha</td>
+                <td className="p-3 font-semibold" colSpan={6}>Total da folha</td>
                 <td className="p-3 text-right tabular-nums font-display font-semibold">{fmtMoney(totalPayroll)}</td>
               </tr>
             </tfoot>

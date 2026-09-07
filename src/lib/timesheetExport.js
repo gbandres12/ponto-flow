@@ -28,6 +28,7 @@ function emptyDayLabel(st) {
     case "folga": return "Folga";
     case "folga_debitada": return st.note ? `Folga — ${st.note}` : "Folga";
     case "ferias": return st.note || "Férias";
+    case "feriado": return st.note ? `Feriado — ${st.note}` : "Feriado";
     case "atestado": return st.note ? `Atestado — ${st.note}` : "Atestado";
     case "justificado": return st.note ? `Falta justificada — ${st.note}` : "Falta justificada";
     case "falta": return "Falta";
@@ -106,7 +107,7 @@ function timeOnDate(dateStr, timeStr) {
   return iso ? new Date(iso) : null;
 }
 
-export function exportFrequencySheet({ employee, store, start, end, punches, adjustments, vacations, absences }) {
+export function exportFrequencySheet({ employee, store, start, end, punches, adjustments, vacations, absences, holidays }) {
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
   const W = 297, H = 210, m = 8;
   const cw = W - m * 2;
@@ -135,9 +136,9 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
   // trabalhado/ajustado contam horas, falta debita jornada, férias/atestado/folga são excluídos.
   const periodStart = start;
   const periodEnd = end;
-  const { balance: periodBalance, balanceMin: periodBalanceMin, days: periodDays, overtimeWorkedMin, weeklyCompensationMin, folgaDebitMin, overtimePayableMin } = computeEmployeeDays({
+  const { balance: periodBalance, balanceMin: periodBalanceMin, days: periodDays, holidayWorkedMin, overtimeWorkedMin, weeklyCompensationMin, folgaDebitMin, overtimePayableMin } = computeEmployeeDays({
     employee, store, punches, absences: absences || [], vacations: vacations || [], adjustments,
-    start: periodStart, end: periodEnd, today: new Date(),
+    holidays: holidays || [], start: periodStart, end: periodEnd, today: new Date(),
   });
   const dayStatus = {};
   periodDays.forEach((d) => { dayStatus[d.date] = d; });
@@ -214,7 +215,8 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
     doc.setFontSize(8);
     const dp = daily[dstr] || {};
     const st = dayStatus[dstr];
-    if (!st || st.closed) totalWorkedMin += workedMinutes(dp) || 0;
+    // Horas em feriado não entram nas horas normais — são pagas à parte.
+    if ((!st || st.closed) && !st?.isHoliday) totalWorkedMin += workedMinutes(dp) || 0;
     const balance = dailyBalanceMinutes(dp, store, dow);
     const vals = {
       dia: String(parseInt(dstr.slice(8), 10)),
@@ -222,11 +224,12 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
       s1: dp.lunch_out ? fmtTime(dp.lunch_out) : "",
       e2: dp.lunch_in ? fmtTime(dp.lunch_in) : "",
       s2: dp.exit ? fmtTime(dp.exit) : "",
-      he: fmtDuration(balance),
+      he: st?.isHoliday ? "" : fmtDuration(balance),
     };
     cols.forEach((c, i) => {
       if (c.key === "ass") {
         let text = st ? emptyDayLabel(st) : "";
+        if (!text && st?.isHoliday) text = st.note ? `Feriado — ${st.note}` : "Feriado";
         if (!text && st && st.closed === false) text = "Em andamento";
         if (!text && isSunday) text = "Domingo";
         if (text) {
@@ -262,6 +265,9 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
   if (weeklyCompensationMin > 0) footParts.push(`comp. semana: ${fmtDuration(weeklyCompensationMin)}`);
   if (folgaDebitMin > 0) footParts.push(`comp. folga: ${fmtDuration(folgaDebitMin)}`);
   doc.text(`Horas extras — ${footParts.join("  ·  ")}`, m + cw * 0.5, bottomY + 5);
+  if (holidayWorkedMin > 0) {
+    doc.text(`Horas em feriado (a pagar à parte): ${fmtDuration(holidayWorkedMin)}`, m + cw * 0.5, bottomY + 10);
+  }
 
   // assinatura do colaborador
   const fy = H - 8;
@@ -311,6 +317,9 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
   if (folgaDebitMin > 0) {
     sumRows.push(["Compensadas por folga", `-${fmtDuration(folgaDebitMin) || "00:00"}`]);
   }
+  if (holidayWorkedMin > 0) {
+    sumRows.push(["Horas em feriado (a pagar à parte)", fmtDuration(holidayWorkedMin) || "00:00"]);
+  }
   sumRows.push(
     ["Horas extras a pagar (líquido)", `${fmtDuration(overtimePayableMin) || "00:00"} (${payableHours.toFixed(2)}h)`],
     ["Valor de horas extras", fmtMoney(extraValue)],
@@ -346,6 +355,8 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
     worked: "Trabalhado",
     justified_absence: "Falta justificada",
     ferias: "Férias",
+    folga: "Folga",
+    feriado: "Feriado",
     other: "Outro",
   };
   const alteracoes = [];

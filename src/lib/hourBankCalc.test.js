@@ -153,6 +153,44 @@ function runAllTests() {
   const sat2 = res2.days.find((d) => d.date === "2026-08-22");
   results.push(assert("Sábado sem déficit na semana => excedente 240 min", sat2.balanceMin, 240));
 
+  // 10. Feriado: quem não trabalhou não é debitado; dia marcado como feriado.
+  const holidays10 = [{ date: "2026-08-19", name: "Feriado teste" }];
+  const resF = computeEmployeeDays({
+    employee: { id: "e1" }, store: store8h(),
+    punches: [], absences: [], vacations: [], adjustments: [],
+    holidays: holidays10, start: "2026-08-17", end: "2026-08-23", today: new Date("2026-08-23T23:59:00Z"),
+  });
+  const wedF = resF.days.find((d) => d.date === "2026-08-19");
+  results.push(assert("Feriado sem marcação => status feriado", wedF.status, "feriado"));
+  // saldo da semana: 4 faltas de 480 (seg,ter,qui,sex) + falta de sábado 240 = -2160; feriado não debita.
+  results.push(assert("Feriado sem marcação não debita (demais faltas somam)", resF.balanceMin, -2160));
+
+  // 11. Trabalhou no feriado: horas fora do saldo, destacadas à parte.
+  const resW = computeEmployeeDays({
+    employee: { id: "e1" }, store: store8h(),
+    punches: [
+      mkPunch("entry", "2026-08-19", "08:30"),
+      mkPunch("lunch_out", "2026-08-19", "12:00"),
+      mkPunch("lunch_in", "2026-08-19", "13:00"),
+      mkPunch("exit", "2026-08-19", "17:00"),
+    ],
+    absences: [], vacations: [], adjustments: [],
+    holidays: holidays10, start: "2026-08-19", end: "2026-08-19", today: new Date("2026-08-23T23:59:00Z"),
+  });
+  results.push(assert("Trabalho no feriado => 450 min à parte", resW.holidayWorkedMin, 450));
+  results.push(assert("Trabalho no feriado não entra no saldo do banco", resW.balanceMin, 0));
+  results.push(assert("Trabalho no feriado não entra nas extras comuns", resW.overtimeWorkedMin, 0));
+
+  // 12. Feriado recorrente casa pelo dia/mês em qualquer ano.
+  const resR = computeEmployeeDays({
+    employee: { id: "e1" }, store: store8h(),
+    punches: [], absences: [], vacations: [], adjustments: [],
+    holidays: [{ date: "2020-12-25", name: "Natal", recurring: true }],
+    start: "2026-12-24", end: "2026-12-26", today: new Date("2026-12-26T23:59:00Z"),
+  });
+  const natal = resR.days.find((d) => d.date === "2026-12-25");
+  results.push(assert("Feriado recorrente (2020-12-25) casa em 2026-12-25", natal.status, "feriado"));
+
   const passed = results.filter((r) => r.ok).length;
   const failed = results.length - passed;
   return { passed, failed, results };
