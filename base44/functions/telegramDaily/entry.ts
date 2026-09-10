@@ -11,6 +11,8 @@ import { zonedToday, dayFactsForEmployee } from "../../shared/pontoFacts.ts";
 //  - test: envia agora o resumo do dia ao gestor logado (não marca o dia como enviado)
 //  - digest: disparado pelo workflow a cada 15 min — processa os gestores que
 //    chegaram ao horário do aviso deles, no fuso da operação, sem repetir no mesmo dia
+//    A partir do dia 21, junto do aviso diário, envia também o aviso de fechamento:
+//    funcionários com batidas incompletas ou faltas sem justificar no mês (1x/mês)
 //
 // Os fatos (faltas, atrasos, batidas incompletas) vêm de pontoFacts.ts, que
 // espelha as regras do motor de banco de horas. A mensagem é montada em formato
@@ -38,8 +40,10 @@ async function loadDayData(svc, dateStr) {
     svc.entities.Store.list("name", 500),
     svc.entities.Employee.list("-created_date", 500),
     svc.entities.PunchRecord.list("-timestamp", 3000),
-    svc.entities.Absence.filter({ date: dateStr }, "-created_date", 1000),
-    svc.entities.DayAdjustment.filter({ date: dateStr }, "-created_date", 1000),
+    // Atestados e ajustes carregados sem filtro de data: servem tanto ao aviso
+    // do dia quanto ao aviso de fechamento do mês (dia 21+).
+    svc.entities.Absence.list("-created_date", 1000),
+    svc.entities.DayAdjustment.list("-created_date", 2000),
     svc.entities.Vacation.list("-created_date", 1000),
     svc.entities.Holiday.list("date", 1000),
   ]);
@@ -106,6 +110,79 @@ function composeStructuredText(alerts, hour, dateLabel) {
   return `${greet}! Resumo de ${dateLabel} — ${total} pendência(s) em ${alerts.length} loja(s):\n\n${blocks.join("\n\n")}`;
 }
 
+function addDaysStr(dateStr, n) {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+function groupByEmployee(list) {
+  const m = {};
+  (list || []).forEach((r) => {
+    (m[r.employee_id] = m[r.employee_id] || []).push(r);
+  });
+  return m;
+}
+
+// Aviso de fechamento (dia 21+): por funcionário, dias do mês (até ontem) com
+// batidas incompletas ou faltas sem justificar — o que precisa de ajuste antes
+// de fechar a folha. storeIds = null significa todas as lojas (dono).
+function collectMonthReview(data, dateStr, tz, storeIds) {
+  const ym = dateStr.slice(0, 7);
+  const start = `${ym}-01`;
+  const end = addDaysStr(dateStr, -1);
+  const punchesByEmp = groupByEmployee(data.punches);
+  const absByEmp = groupByEmployee(data.absences);
+  const vacByEmp = groupByEmployee(data.vacations);
+  const adjByEmp = groupByEmployee(data.adjustments);
+  const byStore = {};
+  data.employees.forEach((emp) => {
+    if (emp.status === "terminated") return;
+    if (storeIds && !storeIds.includes(emp.store_id)) return;
+    const store = data.stores.find((s) => s.id === emp.store_id);
+    if (!store) return;
+    let incomplete = 0;
+    let faltas = 0;
+    for (let ds = start; ds <= end; ds = addDaysStr(ds, 1)) {
+      const f = dayFactsForEmployee({
+        employee: emp, store,
+        punches: punchesByEmp[emp.id] || [],
+        absences: absByEmp[emp.id] || [],
+        vacations: vacByEmp[emp.id] || [],
+        adjustments: adjByEmp[emp.id] || [],
+        holidays: data.holidays,
+        dateStr: ds, tz,
+      });
+      if (!f || f.skip) continue;
+      if (f.falta) faltas += 1;
+      else if (f.missing && f.missing.length > 0) incomplete += 1;
+    }
+    if (incomplete + faltas === 0) return;
+    const key = store.name || store.id;
+    (byStore[key] = byStore[key] || []).push({ nome: emp.full_name, incomplete, faltas });
+  });
+  return Object.entries(byStore).map(([loja, funcionarios]) => ({ loja, funcionarios }));
+}
+
+function composeReviewText(alerts, dateStr) {
+  const [y, m] = dateStr.split("-");
+  const lastDay = addDaysStr(dateStr, -1).slice(8, 10);
+  if (!alerts || alerts.length === 0) {
+    return `📌 Fechamento do mês (01/${m} a ${lastDay}/${m}): nenhum funcionário com horas em aberto — folha pronta para fechar!`;
+  }
+  const total = alerts.reduce((s, l) => s + l.funcionarios.length, 0);
+  const blocks = alerts.map((l) => {
+    const lines = l.funcionarios.map((f) => {
+      const bits = [];
+      if (f.incomplete > 0) bits.push(`${f.incomplete} dia(s) com batidas incompletas`);
+      if (f.faltas > 0) bits.push(`${f.faltas} falta(s) sem justificar`);
+      return `• ${f.nome}: ${bits.join(" e ")}`;
+    });
+    return `📍 ${l.loja}\n${lines.join("\n")}`;
+  });
+  return `📌 Fechamento do mês — ${total} funcionário(s) com horas em aberto (01/${m} a ${lastDay}/${m}/${y}):\n\n${blocks.join("\n\n")}`;
+}
+
 // Apura e envia o resumo de um gestor. Multi-tenant: sem lojas vinculadas e
 // sem ser admin, o gestor não recebe nada; com lojas, só as dele.
 async function runDigestForConfig(svc, cfg, data, tz, dateStr, hour, token, force) {
@@ -131,7 +208,25 @@ async function runDigestForConfig(svc, cfg, data, tz, dateStr, hour, token, forc
   if (!force) {
     await svc.entities.TelegramAlert.update(cfg.id, { last_sent_date: dateStr });
   }
-  return { sent: !!(sent && sent.ok), error: sent && !sent.ok ? sent.description || "falha no envio" : null, text };
+
+  // Aviso de fechamento: a partir do dia 21, uma vez por mês, junto do aviso
+  // diário — lista quem ainda precisa de ajuste antes de fechar a folha.
+  let review = null;
+  const day = Number(dateStr.slice(8, 10));
+  const ym = dateStr.slice(0, 7);
+  if (day >= 21 || force) {
+    if (force || cfg.review_sent_month !== ym) {
+      const reviewAlerts = collectMonthReview(data, dateStr, tz, scoped);
+      if (reviewAlerts.length > 0 || force) {
+        review = composeReviewText(reviewAlerts, dateStr);
+        if (!force) {
+          await sendTelegramMessage(token, cfg.chat_id, review);
+          await svc.entities.TelegramAlert.update(cfg.id, { review_sent_month: ym });
+        }
+      }
+    }
+  }
+  return { sent: !!(sent && sent.ok), error: sent && !sent.ok ? sent.description || "falha no envio" : null, text, review };
 }
 
 export default async function (req) {
@@ -185,8 +280,8 @@ export default async function (req) {
       const now = zonedToday(tz);
       const data = await loadDayData(svc, now.date);
       const r = await runDigestForConfig(svc, cfg, data, tz, now.date, now.hour, token, true);
-      if (r.sent) return Response.json({ ok: true, message: r.text });
-      return Response.json({ ok: false, error: r.error || r.skipped || "Falha no envio." });
+      if (r.sent) return Response.json({ ok: true, message: r.text, review: r.review || null });
+      return Response.json({ ok: false, error: r.error || r.skipped || "Falha no envio.", message: r.text, review: r.review || null });
     }
 
     // ---- digest: disparo agendado (workflow) ou manual de admin/gerente ----

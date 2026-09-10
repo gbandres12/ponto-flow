@@ -44,6 +44,10 @@
       "type": "string",
       "format": "date",
       "description": "Data do \u00faltimo aviso enviado \u2014 evita duplicar no mesmo dia"
+    },
+    "review_sent_month": {
+      "type": "string",
+      "description": "M\u00eas (YYYY-MM) do \u00faltimo aviso de fechamento enviado \u2014 evita repetir no mesmo m\u00eas"
     }
   },
   "required": [
