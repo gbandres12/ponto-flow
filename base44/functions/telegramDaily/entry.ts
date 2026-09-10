@@ -13,8 +13,9 @@ import { zonedToday, dayFactsForEmployee } from "../../shared/pontoFacts.ts";
 //    chegaram ao horário do aviso deles, no fuso da operação, sem repetir no mesmo dia
 //
 // Os fatos (faltas, atrasos, batidas incompletas) vêm de pontoFacts.ts, que
-// espelha as regras do motor de banco de horas. A IA apenas redige a mensagem
-// em linguagem natural — nunca calcula. O envio usa o fuso fixo da operação.
+// espelha as regras do motor de banco de horas. A mensagem é montada em formato
+// fixo (bloco por loja, linha por pendência) — sempre igual e fácil de ler.
+// O envio usa o fuso fixo da operação.
 
 const DEFAULT_TZ = "America/Sao_Paulo";
 
@@ -78,49 +79,31 @@ function collectAlerts(cfg, data, dateStr, tz, storeIds) {
   return Object.entries(byStore).map(([loja, funcionarios]) => ({ loja, funcionarios }));
 }
 
-function fallbackText(payload, hour) {
-  const greet = hour >= 18 ? "Boa noite" : hour >= 12 ? "Boa tarde" : "Bom dia";
-  const lines = [];
-  (payload.lojas || []).forEach((l) => {
-    l.funcionarios.forEach((f) => {
-      if (f.pendencia === "nao_bateu_ponto") {
-        lines.push(`${f.nome} (${l.loja}): não bateu ponto hoje.`);
-      } else {
-        const bits = [];
-        if (f.atraso_min > 0) bits.push(`entrou às ${f.entrada}, ${f.atraso_min} min de atraso`);
-        if (f.batidas_faltantes && f.batidas_faltantes.length > 0) {
-          bits.push(`sem registrar ${f.batidas_faltantes.join(", ")}`);
-        }
-        lines.push(`${f.nome} (${l.loja}): ${bits.join("; ")}.`);
-      }
-    });
-  });
-  if (lines.length === 0) {
-    return `${greet}! Resumo de ${payload.data}: dia sem pendências — todas as batidas em ordem. Bom descanso!`;
-  }
-  return `${greet}! Resumo de ${payload.data}:\n${lines.join("\n")}`;
+function greeting(hour) {
+  return hour >= 18 ? "Boa noite" : hour >= 12 ? "Boa tarde" : "Bom dia";
 }
 
-// A IA só redige a partir dos fatos já calculados — nunca calcula nada.
-async function composeMessage(svc, alerts, hour, dateLabel) {
-  const greet = hour >= 18 ? "Boa noite" : hour >= 12 ? "Boa tarde" : "Bom dia";
-  const payload = { data: dateLabel, horario: `${greet}!`, lojas: alerts };
-  try {
-    const res = await svc.integrations.Core.InvokeLLM({
-      prompt:
-        "Você é o assistente de ponto de uma rede de lojas, escrevendo ao gestor/dono no fim do dia, pelo Telegram. " +
-        "Escreva a mensagem completa em português do Brasil, linguagem natural e cordial, como um funcionário prestativo " +
-        "reportando o dia: sem emojis, sem markdown, no máximo 120 palavras. " +
-        `Comece exatamente com "${greet}!". ` +
-        "Cite cada pendência com o nome do funcionário e da loja; para atrasos, informe os minutos; para batidas faltantes, " +
-        "diga quais faltaram. Se não houver pendências, dê um resumo breve e positivo. Não invente fatos ou números fora do JSON. " +
-        "Responda somente com o texto da mensagem.\n\nFatos apurados (JSON):\n" +
-        JSON.stringify(payload),
+// Mensagem em formato fixo: saudação + total, um bloco por loja (📍), uma linha
+// por pendência (•). Sem IA — o gestor escaneia loja a loja, todo dia igual.
+function composeStructuredText(alerts, hour, dateLabel) {
+  const greet = greeting(hour);
+  if (!alerts || alerts.length === 0) {
+    return `${greet}! Resumo de ${dateLabel}: dia tranquilo — nenhuma pendência nas suas lojas. Bom descanso!`;
+  }
+  const total = alerts.reduce((s, l) => s + l.funcionarios.length, 0);
+  const blocks = alerts.map((l) => {
+    const lines = l.funcionarios.map((f) => {
+      if (f.pendencia === "nao_bateu_ponto") return `• ${f.nome}: não bateu o ponto`;
+      const bits = [];
+      if (f.atraso_min > 0) bits.push(`${f.atraso_min} min de atraso (entrou às ${f.entrada})`);
+      if (f.batidas_faltantes && f.batidas_faltantes.length > 0) {
+        bits.push(`sem registrar ${f.batidas_faltantes.join(", ")}`);
+      }
+      return `• ${f.nome}: ${bits.join(" e ")}`;
     });
-    const text = typeof res === "string" ? res : (res && (res.response || res.text || res.message)) || "";
-    if (text && text.trim()) return text.trim();
-  } catch {}
-  return fallbackText(payload, hour);
+    return `📍 ${l.loja}\n${lines.join("\n")}`;
+  });
+  return `${greet}! Resumo de ${dateLabel} — ${total} pendência(s) em ${alerts.length} loja(s):\n\n${blocks.join("\n\n")}`;
 }
 
 // Apura e envia o resumo de um gestor. Multi-tenant: sem lojas vinculadas e
@@ -142,7 +125,7 @@ async function runDigestForConfig(svc, cfg, data, tz, dateStr, hour, token, forc
   }
 
   const alerts = collectAlerts(cfg, data, dateStr, tz, scoped);
-  const text = await composeMessage(svc, alerts, hour, fmtDate(dateStr));
+  const text = composeStructuredText(alerts, hour, fmtDate(dateStr));
   const sent = await sendTelegramMessage(token, cfg.chat_id, text);
 
   if (!force) {
