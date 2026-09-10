@@ -103,13 +103,15 @@ function fallbackText(payload, hour) {
 
 // A IA só redige a partir dos fatos já calculados — nunca calcula nada.
 async function composeMessage(svc, alerts, hour, dateLabel) {
-  const payload = { data: dateLabel, horario: `${hour}:00`, lojas: alerts };
+  const greet = hour >= 18 ? "Boa noite" : hour >= 12 ? "Boa tarde" : "Bom dia";
+  const payload = { data: dateLabel, horario: `${greet}!`, lojas: alerts };
   try {
     const res = await svc.integrations.Core.InvokeLLM({
       prompt:
         "Você é o assistente de ponto de uma rede de lojas, escrevendo ao gestor/dono no fim do dia, pelo Telegram. " +
         "Escreva a mensagem completa em português do Brasil, linguagem natural e cordial, como um funcionário prestativo " +
-        "reportando o dia: sem emojis, sem markdown, no máximo 120 palavras. Comece com uma saudação compatível com o horário. " +
+        "reportando o dia: sem emojis, sem markdown, no máximo 120 palavras. " +
+        `Comece exatamente com "${greet}!". ` +
         "Cite cada pendência com o nome do funcionário e da loja; para atrasos, informe os minutos; para batidas faltantes, " +
         "diga quais faltaram. Se não houver pendências, dê um resumo breve e positivo. Não invente fatos ou números fora do JSON. " +
         "Responda somente com o texto da mensagem.\n\nFatos apurados (JSON):\n" +
