@@ -4,6 +4,7 @@ import { Settings as SettingsIcon } from "lucide-react";
 import TimezoneSettings from "@/components/TimezoneSettings";
 import HolidaySettings from "@/components/HolidaySettings";
 import TimezoneReview from "@/components/TimezoneReview";
+import TelegramSettings from "@/components/TelegramSettings";
 
 export default function Settings() {
   const { user } = useAuth();
@@ -17,11 +18,12 @@ export default function Settings() {
           <SettingsIcon className="w-6 h-6 text-indigo-400" /> Configurações
         </h1>
         <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">
-          Fuso horário oficial, feriados do ano e revisão de registros existentes.
+          Fuso horário oficial, feriados do ano, notificações Telegram e revisão de registros existentes.
         </p>
       </div>
       <TimezoneSettings />
       <HolidaySettings />
+      <TelegramSettings />
       <TimezoneReview />
     </div>
   );

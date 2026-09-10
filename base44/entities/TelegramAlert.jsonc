@@ -1,0 +1,92 @@
+{
+  "name": "TelegramAlert",
+  "type": "object",
+  "properties": {
+    "user_id": {
+      "type": "string"
+    },
+    "user_name": {
+      "type": "string"
+    },
+    "chat_id": {
+      "type": "string",
+      "description": "Conversa do Telegram vinculada \u2014 vazio at\u00e9 o gestor enviar o c\u00f3digo ao rob\u00f4"
+    },
+    "chat_user_name": {
+      "type": "string"
+    },
+    "link_code": {
+      "type": "string",
+      "description": "C\u00f3digo de vincula\u00e7\u00e3o enviado pelo gestor ao rob\u00f4 no Telegram"
+    },
+    "notify_hour": {
+      "type": "number",
+      "default": 20,
+      "description": "Hora (0-23) do aviso di\u00e1rio, no fuso da opera\u00e7\u00e3o"
+    },
+    "alert_faltas": {
+      "type": "boolean",
+      "default": true
+    },
+    "alert_atrasos": {
+      "type": "boolean",
+      "default": true
+    },
+    "alert_incompletas": {
+      "type": "boolean",
+      "default": true
+    },
+    "enabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "last_sent_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Data do \u00faltimo aviso enviado \u2014 evita duplicar no mesmo dia"
+    }
+  },
+  "required": [
+    "user_id",
+    "link_code"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "create": {},
+    "update": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}
