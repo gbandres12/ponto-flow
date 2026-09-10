@@ -1,0 +1,184 @@
+import { dayFactsForEmployee } from "./pontoFacts.ts";
+
+// Composição das mensagens do Telegram (resumo do dia e fechamento do mês),
+// compartilhada entre o disparo agendado (telegramDaily) e as perguntas que
+// o gestor faz ao robô (telegramWebhook). Formato fixo, sem IA. Os fatos
+// (faltas, atrasos, batidas incompletas) vêm de pontoFacts.ts, que espelha as
+// regras do motor de banco de horas. Tudo no fuso fixo da operação.
+
+const DEFAULT_TZ = "America/Sao_Paulo";
+
+export function fmtDate(dateStr) {
+  const [y, m, d] = String(dateStr || "").split("-");
+  return `${d}/${m}/${y}`;
+}
+
+export function greeting(hour) {
+  return hour >= 18 ? "Boa noite" : hour >= 12 ? "Boa tarde" : "Bom dia";
+}
+
+export async function loadTimezone(svc) {
+  try {
+    const recs = await svc.entities.AppSetting.filter({ key: "timezone" });
+    const v = recs && recs[0] && recs[0].value;
+    if (v) return v;
+  } catch {}
+  return DEFAULT_TZ;
+}
+
+export async function loadDayData(svc, dateStr) {
+  const [stores, employees, punches, absences, adjustments, vacations, holidays] = await Promise.all([
+    svc.entities.Store.list("name", 500),
+    svc.entities.Employee.list("-created_date", 500),
+    svc.entities.PunchRecord.list("-timestamp", 3000),
+    // Atestados e ajustes carregados sem filtro de data: servem tanto ao aviso
+    // do dia quanto ao aviso de fechamento do mês (dia 21+).
+    svc.entities.Absence.list("-created_date", 1000),
+    svc.entities.DayAdjustment.list("-created_date", 2000),
+    svc.entities.Vacation.list("-created_date", 1000),
+    svc.entities.Holiday.list("date", 1000),
+  ]);
+  return { stores, employees, punches, absences, adjustments, vacations, holidays };
+}
+
+// Pendências do dia, agrupadas por loja, já filtradas pelos avisos que o
+// gestor escolheu receber. storeIds = null significa todas as lojas (dono).
+export function collectAlerts(cfg, data, dateStr, tz, storeIds) {
+  const byStore = {};
+  data.employees.forEach((emp) => {
+    if (emp.status === "terminated") return;
+    if (storeIds && !storeIds.includes(emp.store_id)) return;
+    const store = data.stores.find((s) => s.id === emp.store_id);
+    if (!store) return;
+    const f = dayFactsForEmployee({
+      employee: emp, store,
+      punches: data.punches, absences: data.absences, vacations: data.vacations,
+      adjustments: data.adjustments, holidays: data.holidays,
+      dateStr, tz,
+    });
+    if (!f || f.skip) return;
+
+    let entry;
+    if (f.falta) {
+      if (!cfg.alert_faltas) return;
+      entry = { nome: emp.full_name, pendencia: "nao_bateu_ponto" };
+    } else {
+      const lateMin = cfg.alert_atrasos ? f.lateMin : 0;
+      const missing = cfg.alert_incompletas ? f.missing : [];
+      if (lateMin <= 0 && missing.length === 0) return;
+      entry = { nome: emp.full_name, entrada: f.entryTime, atraso_min: lateMin, batidas_faltantes: missing };
+    }
+    const key = store.name || store.id;
+    (byStore[key] = byStore[key] || []).push(entry);
+  });
+  return Object.entries(byStore).map(([loja, funcionarios]) => ({ loja, funcionarios }));
+}
+
+// Mensagem em formato fixo: saudação + total, um bloco por loja (📍), uma linha
+// por pendência (•). Sem IA — o gestor escaneia loja a loja, todo dia igual.
+export function composeStructuredText(alerts, hour, dateLabel) {
+  const greet = greeting(hour);
+  if (!alerts || alerts.length === 0) {
+    return `${greet}! Resumo de ${dateLabel}: dia tranquilo — nenhuma pendência nas suas lojas. Bom descanso!`;
+  }
+  const total = alerts.reduce((s, l) => s + l.funcionarios.length, 0);
+  const blocks = alerts.map((l) => {
+    const lines = l.funcionarios.map((f) => {
+      if (f.pendencia === "nao_bateu_ponto") return `• ${f.nome}: não bateu o ponto`;
+      const bits = [];
+      if (f.atraso_min > 0) bits.push(`${f.atraso_min} min de atraso (entrou às ${f.entrada})`);
+      if (f.batidas_faltantes && f.batidas_faltantes.length > 0) {
+        bits.push(`sem registrar ${f.batidas_faltantes.join(", ")}`);
+      }
+      return `• ${f.nome}: ${bits.join(" e ")}`;
+    });
+    return `📍 ${l.loja}\n${lines.join("\n")}`;
+  });
+  return `${greet}! Resumo de ${dateLabel} — ${total} pendência(s) em ${alerts.length} loja(s):\n\n${blocks.join("\n\n")}`;
+}
+
+export function addDaysStr(dateStr, n) {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+function groupByEmployee(list) {
+  const m = {};
+  (list || []).forEach((r) => {
+    (m[r.employee_id] = m[r.employee_id] || []).push(r);
+  });
+  return m;
+}
+
+// Aviso de fechamento (dia 21+): por funcionário, dias do mês (até ontem) com
+// batidas incompletas ou faltas sem justificar — o que precisa de ajuste antes
+// de fechar a folha. storeIds = null significa todas as lojas (dono).
+export function collectMonthReview(data, dateStr, tz, storeIds) {
+  const ym = dateStr.slice(0, 7);
+  const start = `${ym}-01`;
+  const end = addDaysStr(dateStr, -1);
+  const punchesByEmp = groupByEmployee(data.punches);
+  const absByEmp = groupByEmployee(data.absences);
+  const vacByEmp = groupByEmployee(data.vacations);
+  const adjByEmp = groupByEmployee(data.adjustments);
+  const byStore = {};
+  data.employees.forEach((emp) => {
+    if (emp.status === "terminated") return;
+    if (storeIds && !storeIds.includes(emp.store_id)) return;
+    const store = data.stores.find((s) => s.id === emp.store_id);
+    if (!store) return;
+    let incomplete = 0;
+    let faltas = 0;
+    for (let ds = start; ds <= end; ds = addDaysStr(ds, 1)) {
+      const f = dayFactsForEmployee({
+        employee: emp, store,
+        punches: punchesByEmp[emp.id] || [],
+        absences: absByEmp[emp.id] || [],
+        vacations: vacByEmp[emp.id] || [],
+        adjustments: adjByEmp[emp.id] || [],
+        holidays: data.holidays,
+        dateStr: ds, tz,
+      });
+      if (!f || f.skip) continue;
+      if (f.falta) faltas += 1;
+      else if (f.missing && f.missing.length > 0) incomplete += 1;
+    }
+    if (incomplete + faltas === 0) return;
+    const key = store.name || store.id;
+    (byStore[key] = byStore[key] || []).push({ nome: emp.full_name, incomplete, faltas });
+  });
+  return Object.entries(byStore).map(([loja, funcionarios]) => ({ loja, funcionarios }));
+}
+
+export function composeReviewText(alerts, dateStr) {
+  const [y, m] = dateStr.split("-");
+  const lastDay = addDaysStr(dateStr, -1).slice(8, 10);
+  if (!alerts || alerts.length === 0) {
+    return `📌 Fechamento do mês (01/${m} a ${lastDay}/${m}): nenhum funcionário com horas em aberto — folha pronta para fechar!`;
+  }
+  const total = alerts.reduce((s, l) => s + l.funcionarios.length, 0);
+  const blocks = alerts.map((l) => {
+    const lines = l.funcionarios.map((f) => {
+      const bits = [];
+      if (f.incomplete > 0) bits.push(`${f.incomplete} dia(s) com batidas incompletas`);
+      if (f.faltas > 0) bits.push(`${f.faltas} falta(s) sem justificar`);
+      return `• ${f.nome}: ${bits.join(" e ")}`;
+    });
+    return `📍 ${l.loja}\n${lines.join("\n")}`;
+  });
+  return `📌 Fechamento do mês — ${total} funcionário(s) com horas em aberto (01/${m} a ${lastDay}/${m}/${y}):\n\n${blocks.join("\n\n")}`;
+}
+
+// Escopo do gestor: as lojas dele ou, quando é admin, todas as lojas.
+// Retorna { skipped } quando o usuário não pode receber/consultar avisos.
+export async function resolveManagerScope(svc, cfg) {
+  const user = await svc.entities.User.get(cfg.user_id);
+  if (!user) return { skipped: "usuario_inexistente" };
+  const accountType = user.account_type || (user.data && user.data.account_type);
+  if (accountType !== "manager" && user.role !== "admin") return { skipped: "sem_permissao" };
+  let storeIds = user.store_ids || (user.data && user.data.store_ids) || [];
+  if (!Array.isArray(storeIds)) storeIds = [];
+  if (storeIds.length === 0 && user.role !== "admin") return { skipped: "sem_lojas" };
+  return { storeIds: storeIds.length > 0 ? storeIds : null };
+}
