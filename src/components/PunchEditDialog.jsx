@@ -5,14 +5,14 @@ import { punchMeta } from "@/lib/punchTypes";
 import ReasonPicker from "@/components/ReasonPicker";
 import { zonedInputFromISO, isoFromZonedInput, zonedDateStr } from "@/lib/timezone";
 
-// Exibe o instante no fuso fixo da operação — não no fuso do navegador do gestor.
-function toZonedInput(iso) {
+// Exibe o instante no fuso da loja do funcionário — não no fuso do navegador do gestor.
+function toZonedInput(iso, tz) {
   if (!iso) return "";
-  return zonedInputFromISO(iso);
+  return zonedInputFromISO(iso, tz);
 }
 
-export default function PunchEditDialog({ record, onClose, onSaved }) {
-  const [value, setValue] = useState(toZonedInput(record?.timestamp));
+export default function PunchEditDialog({ record, tz, onClose, onSaved }) {
+  const [value, setValue] = useState(toZonedInput(record?.timestamp, tz));
   const [reasonKey, setReasonKey] = useState("");
   const [reasonText, setReasonText] = useState("");
   const [saving, setSaving] = useState(false);
@@ -28,15 +28,15 @@ export default function PunchEditDialog({ record, onClose, onSaved }) {
     setSaving(true);
     setError("");
     try {
-      const iso = isoFromZonedInput(value);
+      const iso = isoFromZonedInput(value, tz);
       if (!iso) { setError("Data e hora inválidas."); setSaving(false); return; }
       const updated = await base44.entities.PunchRecord.update(record.id, {
         timestamp: iso,
-        work_date: zonedDateStr(iso),
+        work_date: zonedDateStr(iso, tz),
         edit_reason_key: reasonKey,
         edit_reason: reasonText.trim(),
       });
-      onSaved && onSaved(updated || { ...record, timestamp: iso, work_date: zonedDateStr(iso) });
+      onSaved && onSaved(updated || { ...record, timestamp: iso, work_date: zonedDateStr(iso, tz) });
       onClose && onClose();
     } catch {
       setError("Não foi possível salvar. Verifique suas permissões.");

@@ -1,5 +1,5 @@
 import { kindLabel } from "@/lib/leaveKinds";
-import { addDaysStr, dowOfDateStr, lastDayOfMonthStr, zonedDateStr, zonedTodayStr } from "@/lib/timezone";
+import { addDaysStr, dowOfDateStr, lastDayOfMonthStr, resolveStoreTz, zonedDateStr, zonedTodayStr } from "@/lib/timezone";
 
 // Cálculo do banco de horas por funcionário.
 //
@@ -217,8 +217,8 @@ export function findHoliday(holidays, dateStr, storeId) {
 
 export function computeEmployeeDays({ employee, store, punches, absences, vacations, adjustments, holidays = [], start, end, today = new Date() }) {
   const now = today instanceof Date ? today : new Date();
-  // "Hoje" no fuso fixo da operação — nunca no fuso do navegador.
-  const todayStr = zonedDateStr(now);
+  // "Hoje" no fuso da LOJA do funcionário (fuso próprio ou padrão da operação).
+  const todayStr = zonedDateStr(now, resolveStoreTz(store));
   const empPunches = punches.filter((p) => p.employee_id === employee.id);
   const empAbs = absences.filter((a) => a.employee_id === employee.id);
   const empVac = vacations.filter((v) => v.employee_id === employee.id);

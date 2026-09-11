@@ -13,7 +13,7 @@ import DayJustifyDialog from "@/components/DayJustifyDialog";
 import PunchEditDialog from "@/components/PunchEditDialog";
 import PunchAddDialog from "@/components/PunchAddDialog";
 import { minToHHmm } from "@/lib/hourFormat";
-import { zonedTodayStr, zonedTimeStr } from "@/lib/timezone";
+import { resolveStoreTz, zonedTodayStr, zonedTimeStr } from "@/lib/timezone";
 
 function todayStr() { return zonedTodayStr(); }
 function monthStr() { return zonedTodayStr().slice(0, 7); }
@@ -157,6 +157,7 @@ export default function HourBank() {
   // -------- Detalhe do funcionário --------
   if (selected) {
     const days = [...selected.days].reverse();
+    const selTz = resolveStoreTz(selected.store);
     return (
       <div className="space-y-6">
         <button onClick={() => setSelectedId(null)} className="flex items-center gap-1.5 text-sm text-[hsl(0_0%_63.9%)] hover:text-white transition-colors">
@@ -271,7 +272,7 @@ export default function HourBank() {
                     {PUNCH_SEQUENCE.map((pt) => {
                       const rec = dayPunches.find((p) => p.punch_type === pt);
                       const meta = punchMeta(pt);
-                      const time = rec ? zonedTimeStr(rec.timestamp) : null;
+                      const time = rec ? zonedTimeStr(rec.timestamp, selTz) : null;
                       return (
                         <div key={pt} className="flex items-center gap-3 rounded-lg bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] px-3 py-2">
                           <span className="text-xs text-[hsl(0_0%_63.9%)] w-28 shrink-0">{meta.label}</span>
@@ -326,6 +327,7 @@ export default function HourBank() {
         {editingPunch && (
           <PunchEditDialog
             record={editingPunch}
+            tz={selTz}
             onClose={() => setEditingPunch(null)}
             onSaved={onPunchChanged}
           />

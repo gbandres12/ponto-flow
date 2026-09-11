@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { CalendarClock, Loader2, AlertTriangle, CheckCircle2, ArrowRight } from "lucide-react";
-import { loadAppTimezone, zonedDateStr, zonedTimeStr } from "@/lib/timezone";
+import { loadAppTimezone, resolveStoreTz, zonedDateStr, zonedTimeStr } from "@/lib/timezone";
 import { punchMeta } from "@/lib/punchTypes";
 
-// Revisão do histórico: lista os registros cuja data gravada (derivada de UTC)
-// difere da data correta no fuso oficial. O gestor decide se aplica a correção —
-// nenhum registro existente é alterado sem essa aprovação explícita.
+// Revisão do histórico: lista os registros cuja data gravada difere da data
+// correta no fuso da loja (fuso próprio ou padrão da operação) — ex.: batidas
+// após a meia-noite, ou lojas que ganharam fuso próprio. O gestor decide se
+// aplica a correção — nenhum registro existente é alterado sem aprovação.
 export default function TimezoneReview() {
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState([]);
@@ -19,17 +20,24 @@ export default function TimezoneReview() {
     (async () => {
       await loadAppTimezone();
       try {
-        const recs = await base44.entities.PunchRecord.list("-timestamp", 3000);
+        const [recs, stores] = await Promise.all([
+          base44.entities.PunchRecord.list("-timestamp", 3000),
+          base44.entities.Store.list("name").catch(() => []),
+        ]);
+        // Fuso de cada registro: o da loja onde a batida foi registrada.
+        const tzById = {};
+        (stores || []).forEach((s) => { tzById[s.id] = resolveStoreTz(s); });
         setItems(
           recs
-            .filter((p) => p.work_date && p.timestamp && p.work_date !== zonedDateStr(p.timestamp))
+            .filter((p) => p.work_date && p.timestamp && p.work_date !== zonedDateStr(p.timestamp, tzById[p.store_id]))
             .map((p) => ({
               id: p.id,
               employee: p.employee_name || "Funcionário",
               type: punchMeta(p.punch_type).label,
-              time: zonedTimeStr(p.timestamp),
+              time: zonedTimeStr(p.timestamp, tzById[p.store_id]),
               oldDate: p.work_date,
-              newDate: zonedDateStr(p.timestamp),
+              newDate: zonedDateStr(p.timestamp, tzById[p.store_id]),
+              store: p.store_name || "",
             }))
             .sort((a, b) => b.oldDate.localeCompare(a.oldDate))
         );
@@ -64,8 +72,8 @@ export default function TimezoneReview() {
         <div>
           <h2 className="text-base font-display font-semibold">Revisão de registros existentes</h2>
           <p className="text-xs text-[hsl(0_0%_63.9%)] mt-0.5">
-            Marcações cuja data foi gravada pelo horário UTC (ex.: ponto após as 21h anotado no dia seguinte).
-            Você decide se corrige — meses fechados só mudam após sua aprovação.
+            Marcações cuja data gravada difere da data correta no fuso da loja — ex.: ponto após a meia-noite,
+            ou lojas que ganharam fuso próprio. Você decide se corrige; meses fechados só mudam após sua aprovação.
           </p>
         </div>
       </div>
@@ -87,7 +95,10 @@ export default function TimezoneReview() {
           <div className="max-h-64 overflow-y-auto rounded-xl border border-[hsl(0_0%_14.9%)] divide-y divide-[hsl(0_0%_10%)]">
             {items.map((i) => (
               <div key={i.id} className="flex items-center gap-3 px-4 py-2.5 text-xs">
-                <span className="text-[hsl(0_0%_80%)] truncate flex-1 min-w-0">{i.employee}</span>
+                <span className="text-[hsl(0_0%_80%)] truncate flex-1 min-w-0">
+                  {i.employee}
+                  {i.store && <span className="text-[hsl(0_0%_45%)]"> · {i.store}</span>}
+                </span>
                 <span className="text-[hsl(0_0%_63.9%)] shrink-0 hidden sm:inline">{i.type}</span>
                 <span className="tabular-nums text-[hsl(0_0%_63.9%)] w-12 text-right shrink-0">{i.time}</span>
                 <span className="tabular-nums text-rose-400 line-through shrink-0">{i.oldDate}</span>

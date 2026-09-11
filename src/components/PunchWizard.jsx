@@ -7,7 +7,7 @@ import {
 import PunchCamera from "@/components/PunchCamera";
 import QrScanner from "@/components/QrScanner";
 import { nextPunchType, punchMeta, BTN_COLOR, CHIP_COLOR } from "@/lib/punchTypes";
-import { zonedClockStr, zonedDateLabel, zonedDateStr, zonedTimeStr, zonedTodayStr, loadAppTimezone } from "@/lib/timezone";
+import { zonedClockStr, zonedDateLabel, zonedDateStr, resolveStoreTz, zonedTimeStr, zonedTodayStr, loadAppTimezone } from "@/lib/timezone";
 
 const STEPS = [
   { key: "qr", label: "QR Code" },
@@ -22,6 +22,8 @@ export default function PunchWizard() {
   const [loadingEmps, setLoadingEmps] = useState(false);
   const [selectedStore, setSelectedStore] = useState(null);
   const [selectedEmployee, setSelectedEmployee] = useState(null);
+  // Cadastro das lojas acessíveis pelo quiosque — cada uma pode ter fuso próprio.
+  const [storesMap, setStoresMap] = useState({});
 
   const [coords, setCoords] = useState(null);
   const [locError, setLocError] = useState(null);
@@ -98,6 +100,11 @@ export default function PunchWizard() {
     );
   }, []);
 
+  // Fuso efetivo de uma loja (próprio ou padrão da operação).
+  function tzOf(storeId) {
+    return resolveStoreTz(storesMap[storeId] || null);
+  }
+
   async function handleQrScan(raw) {
     try {
       const data = JSON.parse(raw);
@@ -110,6 +117,12 @@ export default function PunchWizard() {
       const full = await base44.entities.Store.get(data.sid).catch(() => null);
       if (full) store.name = full.name;
       setSelectedStore(store);
+      // Carrega os cadastros das lojas acessíveis para resolver o fuso de cada uma.
+      const allStores = await base44.entities.Store.list("name").catch(() => []);
+      const tzMap = {};
+      (allStores || []).forEach((s) => { tzMap[s.id] = s; });
+      if (full) tzMap[full.id] = full;
+      setStoresMap(tzMap);
       setScanned(true);
       setScanError("");
       setStep("employee");
@@ -120,12 +133,18 @@ export default function PunchWizard() {
         // ponto em qualquer loja do grupo, nao apenas na sua loja de origem.
         const emps = await base44.entities.Employee.filter({ status: "active" });
         setEmployees(emps);
-        // Carrega as marcacoes de hoje para mostrar o proximo passo de cada funcionario
-        const todayStr = zonedTodayStr();
-        const todays = await base44.entities.PunchRecord.filter({ work_date: todayStr }).catch(() => []);
+        // Carrega as marcações de hoje para mostrar o próximo passo de cada
+        // funcionário — "hoje" no fuso da loja de cada um, que pode diferir
+        // do fuso padrão da operação.
+        const dates = [...new Set(emps.map((e) => zonedTodayStr(tzOf(e.store_id))))];
+        const batches = await Promise.all(
+          dates.map((d) => base44.entities.PunchRecord.filter({ work_date: d }).catch(() => []))
+        );
         const map = {};
-        todays.forEach((r) => {
+        batches.flat().forEach((r) => {
           if (!r.employee_id) return;
+          const emp = emps.find((e) => e.id === r.employee_id);
+          if (emp && r.work_date !== zonedTodayStr(tzOf(emp.store_id))) return;
           if (!map[r.employee_id]) map[r.employee_id] = [];
           map[r.employee_id].push(r);
         });
@@ -167,7 +186,7 @@ export default function PunchWizard() {
     setTodayRecords([]);
     setLoadingToday(true);
     setStep("face");
-    const today = zonedTodayStr();
+    const today = zonedTodayStr(tzOf(emp.store_id));
     base44.entities.PunchRecord
       .filter({ work_date: today, employee_id: emp.id })
       .then((recs) => {
@@ -209,8 +228,9 @@ export default function PunchWizard() {
         store_name: selectedStore.name,
         punch_type: punchType,
         timestamp: ts,
-        // Data de trabalho derivada do instante no fuso fixo — nunca da data UTC.
-        work_date: zonedDateStr(ts),
+        // Data de trabalho derivada do instante no fuso da LOJA do funcionário
+        // (próprio ou padrão da operação) — nunca da data UTC.
+        work_date: zonedDateStr(ts, tzOf(selectedEmployee.store_id)),
         latitude: coords.latitude,
         longitude: coords.longitude,
         location_accuracy: coords.accuracy,
@@ -234,7 +254,7 @@ export default function PunchWizard() {
       if (gap < MIN_GAP_MS) {
         setConfirmGap({
           lastLabel: punchMeta(last.punch_type).label,
-          lastTime: zonedTimeStr(last.timestamp),
+          lastTime: zonedTimeStr(last.timestamp, tzOf(selectedEmployee.store_id)),
           nextLabel: meta.label,
         });
         return;
@@ -247,7 +267,9 @@ export default function PunchWizard() {
     backToQr();
   }
 
-  const fmt = (d) => zonedClockStr(d);
+  // Relógio do quiosque: no fuso da loja escaneada (senão, o padrão da operação).
+  const clockTz = selectedStore ? tzOf(selectedStore.id) : undefined;
+  const fmt = (d) => zonedClockStr(d, clockTz);
 
   return (
     <div className="space-y-6">
@@ -260,7 +282,7 @@ export default function PunchWizard() {
       <div className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-gradient-to-br from-[hsl(0_0%_9%)] to-[hsl(0_0%_5%)] p-6 text-center">
         <div className="text-4xl font-display font-semibold tracking-tighter tabular-nums">{fmt(now)}</div>
         <div className="text-sm text-[hsl(0_0%_63.9%)] mt-1.5">
-          {zonedDateLabel(now)}
+          {zonedDateLabel(now, clockTz)}
         </div>
         {/* GPS pill */}
         <div className="inline-flex items-center gap-1.5 mt-3 px-3 py-1 rounded-full bg-[hsl(0_0%_14.9%)] text-xs">

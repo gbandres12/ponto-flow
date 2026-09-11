@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
-import { Building2, Plus, X, Trash2, Loader2, FileText, MapPin, Clock } from "lucide-react";
+import { Building2, Plus, X, Trash2, Loader2, FileText, MapPin, Clock, Pencil, Globe } from "lucide-react";
 import { Link } from "react-router-dom";
+import { COMMON_TIMEZONES } from "@/lib/timezone";
 import StoreQR from "@/components/StoreQR";
 import StoreEmployees from "@/components/StoreEmployees";
 
-const empty = { name: "", code: "", address: "", cnpj: "", activity: "", manager_name: "", daily_hours: 8, works_saturday: false };
+const empty = { name: "", code: "", address: "", cnpj: "", activity: "", manager_name: "", daily_hours: 8, works_saturday: false, timezone: "" };
 
 export default function Stores() {
   const { user } = useAuth();
@@ -17,6 +18,7 @@ export default function Stores() {
   const [form, setForm] = useState(empty);
   const [saving, setSaving] = useState(false);
   const [storeIds, setStoreIds] = useState([]);
+  const [editing, setEditing] = useState(null);
 
   useEffect(() => {
     if (user?.data?.store_ids) setStoreIds(user.data.store_ids);
@@ -38,21 +40,38 @@ export default function Stores() {
     load();
   }, []);
 
-  async function create(e) {
+  function openCreate() {
+    setForm(empty);
+    setEditing(null);
+    setShowForm(true);
+  }
+
+  function openEdit(s) {
+    setForm({ ...empty, ...s, timezone: s.timezone || "" });
+    setEditing(s);
+    setShowForm(true);
+  }
+
+  async function save(e) {
     e.preventDefault();
     if (!form.name) return;
     setSaving(true);
     try {
-      const s = await base44.entities.Store.create({
-        ...form,
-        manager_name: form.manager_name || user?.full_name || "",
-      });
-      const fresh = await base44.auth.me();
-      const existing = Array.from(new Set(fresh.store_ids || fresh.data?.store_ids || []));
-      const next = Array.from(new Set([...existing, s.id]));
-      setStoreIds(next);
-      await base44.auth.updateMe({ store_ids: next });
+      if (editing) {
+        await base44.entities.Store.update(editing.id, { ...form });
+      } else {
+        const s = await base44.entities.Store.create({
+          ...form,
+          manager_name: form.manager_name || user?.full_name || "",
+        });
+        const fresh = await base44.auth.me();
+        const existing = Array.from(new Set(fresh.store_ids || fresh.data?.store_ids || []));
+        const next = Array.from(new Set([...existing, s.id]));
+        setStoreIds(next);
+        await base44.auth.updateMe({ store_ids: next });
+      }
       setForm(empty);
+      setEditing(null);
       setShowForm(false);
       await load();
     } catch {}
@@ -80,10 +99,7 @@ export default function Stores() {
           <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">Cadastre suas empresas e gere o QR Code de cada loja para o ponto.</p>
         </div>
         <button
-          onClick={() => {
-            setForm(empty);
-            setShowForm(true);
-          }}
+          onClick={openCreate}
           className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-500 text-white text-sm font-medium hover:bg-indigo-400 transition-colors"
         >
           <Plus className="w-4 h-4" /> Nova loja
@@ -119,12 +135,22 @@ export default function Stores() {
                       </div>
                     </div>
                   </div>
-                  <button
-                    onClick={() => remove(s)}
-                    className="p-2 rounded-lg hover:bg-rose-500/10 text-[hsl(0_0%_63.9%)] hover:text-rose-400 transition-colors shrink-0"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      onClick={() => openEdit(s)}
+                      title="Editar loja"
+                      className="p-2 rounded-lg hover:bg-indigo-500/10 text-[hsl(0_0%_63.9%)] hover:text-indigo-400 transition-colors"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => remove(s)}
+                      title="Excluir loja"
+                      className="p-2 rounded-lg hover:bg-rose-500/10 text-[hsl(0_0%_63.9%)] hover:text-rose-400 transition-colors"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
                 <div className="mt-3 pt-3 border-t border-[hsl(0_0%_10%)] text-xs space-y-1.5 text-[hsl(0_0%_63.9%)]">
                   {s.cnpj && (
@@ -133,6 +159,11 @@ export default function Stores() {
                     </div>
                   )}
                   {s.manager_name && <div>Gerente: {s.manager_name}</div>}
+                  {s.timezone && (
+                    <div className="flex items-center gap-1.5 text-indigo-300">
+                      <Globe className="w-3 h-3" /> Fuso próprio: {s.timezone}
+                    </div>
+                  )}
                 </div>
               </div>
               <StoreQR store={s} />
@@ -152,12 +183,12 @@ export default function Stores() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={() => setShowForm(false)}>
           <div className="w-full max-w-lg rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_5%)] p-6" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-5">
-              <h2 className="text-lg font-display font-semibold">Nova loja</h2>
+              <h2 className="text-lg font-display font-semibold">{editing ? "Editar loja" : "Nova loja"}</h2>
               <button onClick={() => setShowForm(false)} className="p-2 rounded-lg hover:bg-[hsl(0_0%_14.9%)]">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={create} className="space-y-4">
+            <form onSubmit={save} className="space-y-4">
               <Field label="Nome da loja *">
                 <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputCls} placeholder="Ex: Loja Centro" />
               </Field>
@@ -175,6 +206,21 @@ export default function Stores() {
               </Field>
               <Field label="Gerente responsável">
                 <input value={form.manager_name} onChange={(e) => setForm({ ...form, manager_name: e.target.value })} className={inputCls} placeholder={user?.full_name || user?.email || ""} />
+              </Field>
+              <Field label="Fuso horário da loja">
+                <select
+                  value={form.timezone}
+                  onChange={(e) => setForm({ ...form, timezone: e.target.value })}
+                  className={inputCls}
+                >
+                  <option value="">Fuso padrão da operação</option>
+                  {COMMON_TIMEZONES.map((t) => (
+                    <option key={t.value} value={t.value}>{t.label}</option>
+                  ))}
+                </select>
+                <span className="block text-[11px] text-[hsl(0_0%_45%)] mt-1">
+                  Só para lojas em fuso diferente do padrão. Ao alterar o fuso de uma loja com histórico, revise as datas em Configurações → Registros.
+                </span>
               </Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Horas/dia útil">
@@ -203,7 +249,7 @@ export default function Stores() {
                   Cancelar
                 </button>
                 <button type="submit" disabled={saving} className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl bg-indigo-500 text-white text-sm font-medium hover:bg-indigo-400 disabled:opacity-60">
-                  {saving && <Loader2 className="w-4 h-4 animate-spin" />} Criar loja
+                  {saving && <Loader2 className="w-4 h-4 animate-spin" />} {editing ? "Salvar alterações" : "Criar loja"}
                 </button>
               </div>
             </form>

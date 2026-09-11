@@ -26,6 +26,18 @@ export async function loadTimezone(svc) {
   return DEFAULT_TZ;
 }
 
+// Fuso efetivo de uma loja: o fuso próprio da loja ou o padrão da operação.
+export function storeTzOf(store, fallbackTz) {
+  const tz = store && store.timezone;
+  if (!tz) return fallbackTz;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: tz });
+    return tz;
+  } catch {
+    return fallbackTz;
+  }
+}
+
 export async function loadDayData(svc, dateStr) {
   const [stores, employees, punches, absences, adjustments, vacations, holidays] = await Promise.all([
     svc.entities.Store.list("name", 500),
@@ -43,6 +55,7 @@ export async function loadDayData(svc, dateStr) {
 
 // Pendências do dia, agrupadas por loja, já filtradas pelos avisos que o
 // gestor escolheu receber. storeIds = null significa todas as lojas (dono).
+// O parâmetro tz é o fuso padrão da operação — cada loja usa seu fuso próprio.
 export function collectAlerts(cfg, data, dateStr, tz, storeIds) {
   const byStore = {};
   data.employees.forEach((emp) => {
@@ -54,7 +67,7 @@ export function collectAlerts(cfg, data, dateStr, tz, storeIds) {
       employee: emp, store,
       punches: data.punches, absences: data.absences, vacations: data.vacations,
       adjustments: data.adjustments, holidays: data.holidays,
-      dateStr, tz,
+      dateStr, tz: storeTzOf(store, tz),
     });
     if (!f || f.skip) return;
 
@@ -138,7 +151,7 @@ export function collectMonthReview(data, dateStr, tz, storeIds) {
         vacations: vacByEmp[emp.id] || [],
         adjustments: adjByEmp[emp.id] || [],
         holidays: data.holidays,
-        dateStr: ds, tz,
+        dateStr: ds, tz: storeTzOf(store, tz),
       });
       if (!f || f.skip) continue;
       if (f.falta) faltas += 1;
@@ -170,9 +183,12 @@ export function composeReviewText(alerts, dateStr) {
   return `📌 Fechamento do mês — ${total} funcionário(s) com horas em aberto (01/${m} a ${lastDay}/${m}/${y}):\n\n${blocks.join("\n\n")}`;
 }
 
-// Escopo do gestor: as lojas dele ou, quando é admin, todas as lojas.
-// Retorna { skipped } quando o usuário não pode receber/consultar avisos.
-export async function resolveManagerScope(svc, cfg) {
+// Escopo do gestor: as lojas dele ou, quando é admin, todas as lojas. O
+// horário do aviso é interpretado no fuso das lojas do escopo: a primeira
+// loja com fuso próprio define o fuso do gestor; sem fuso próprio, vale o
+// fuso padrão da operação (globalTz). Retorna { skipped } quando o usuário
+// não pode receber/consultar avisos.
+export async function resolveManagerScope(svc, cfg, globalTz = "America/Sao_Paulo", stores = null) {
   const user = await svc.entities.User.get(cfg.user_id);
   if (!user) return { skipped: "usuario_inexistente" };
   const accountType = user.account_type || (user.data && user.data.account_type);
@@ -180,5 +196,11 @@ export async function resolveManagerScope(svc, cfg) {
   let storeIds = user.store_ids || (user.data && user.data.store_ids) || [];
   if (!Array.isArray(storeIds)) storeIds = [];
   if (storeIds.length === 0 && user.role !== "admin") return { skipped: "sem_lojas" };
-  return { storeIds: storeIds.length > 0 ? storeIds : null };
+  const scopeIds = storeIds.length > 0 ? storeIds : null;
+  if (!scopeIds) return { storeIds: null, tz: globalTz };
+  if (!stores) {
+    try { stores = await svc.entities.Store.list("name", 500); } catch { stores = []; }
+  }
+  const withTz = (stores || []).find((s) => scopeIds.includes(s.id) && s.timezone);
+  return { storeIds: scopeIds, tz: withTz ? storeTzOf(withTz, globalTz) : globalTz };
 }

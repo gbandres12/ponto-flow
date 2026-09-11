@@ -106,22 +106,23 @@ export async function handleTelegramMessage(svc, token, msg, opts = {}) {
     return { reply, intent };
   }
 
-  const scope = await resolveManagerScope(svc, myCfg);
+  const globalTz = await loadTimezone(svc);
+  const scope = await resolveManagerScope(svc, myCfg, globalTz);
   if (scope.skipped) {
     const reply = "Sua conta não tem lojas vinculadas para consultar — verifique os acessos no app.";
     await send(chatId, reply);
     return { reply, intent, skipped: scope.skipped };
   }
 
-  const tz = await loadTimezone(svc);
-  const now = zonedToday(tz);
+  // "Hoje" no fuso das lojas do gestor — pode diferir do padrão da operação.
+  const now = zonedToday(scope.tz);
   const data = await loadDayData(svc, now.date);
 
   let reply;
   if (intent === "month") {
-    reply = composeReviewText(collectMonthReview(data, now.date, tz, scope.storeIds), now.date);
+    reply = composeReviewText(collectMonthReview(data, now.date, scope.tz, scope.storeIds), now.date);
   } else {
-    reply = composeStructuredText(collectAlerts(myCfg, data, now.date, tz, scope.storeIds), now.hour, fmtDate(now.date));
+    reply = composeStructuredText(collectAlerts(myCfg, data, now.date, scope.tz, scope.storeIds), now.hour, fmtDate(now.date));
   }
   await send(chatId, reply);
   return { reply, intent };

@@ -64,6 +64,14 @@ export async function saveAppTimezone(tz) {
   return tz;
 }
 
+// Fuso efetivo de uma loja: o fuso próprio da loja (campo "timezone"), quando
+// definido e válido, ou o fuso padrão da operação. Única fonte de verdade —
+// todas as telas e o motor de cálculo passam por aqui.
+export function resolveStoreTz(store, fallbackTz = getAppTimezone()) {
+  const tz = store && store.timezone;
+  return tz && isValidTimezone(tz) ? tz : fallbackTz;
+}
+
 // ---------- Conversões instante -> data/hora no fuso fixo ----------
 
 const formatterCache = {};

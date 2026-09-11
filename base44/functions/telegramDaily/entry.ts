@@ -23,13 +23,10 @@ import { handleTelegramMessage } from "../../shared/telegramBot.ts";
 // A composição das mensagens (formato fixo, sem IA) vive em shared/telegramDigest.ts;
 // as perguntas que o gestor faz ao robô são tratadas em shared/telegramBot.ts.
 
-// Apura e envia o resumo de um gestor. Multi-tenant: sem lojas vinculadas e
-// sem ser admin, o gestor não recebe nada; com lojas, só as dele.
-async function runDigestForConfig(svc, cfg, data, tz, dateStr, hour, token, force) {
-  const scope = await resolveManagerScope(svc, cfg);
-  if (scope.skipped) return { skipped: scope.skipped };
-
-  const alerts = collectAlerts(cfg, data, dateStr, tz, scope.storeIds);
+// Apura e envia o resumo de um gestor. storeIds e tz vêm do escopo do gestor
+// (suas lojas e o fuso delas); cada loja usa seu fuso próprio no cálculo.
+async function runDigestForConfig(svc, cfg, data, tz, dateStr, hour, token, force, storeIds) {
+  const alerts = collectAlerts(cfg, data, dateStr, tz, storeIds);
   const text = composeStructuredText(alerts, hour, fmtDate(dateStr));
   const sent = await sendTelegramMessage(token, cfg.chat_id, text);
 
@@ -105,11 +102,13 @@ export default async function (req) {
         return Response.json({ error: "Vincule o Telegram antes de testar." }, { status: 400 });
       }
       const tz = await loadTimezone(svc);
-      const now = zonedToday(tz);
+      const scope = await resolveManagerScope(svc, cfg, tz);
+      if (scope.skipped) return Response.json({ error: "Sem lojas vinculadas à sua conta." }, { status: 400 });
+      const now = zonedToday(scope.tz);
       const data = await loadDayData(svc, now.date);
-      const r = await runDigestForConfig(svc, cfg, data, tz, now.date, now.hour, token, true);
+      const r = await runDigestForConfig(svc, cfg, data, scope.tz, now.date, now.hour, token, true, scope.storeIds);
       if (r.sent) return Response.json({ ok: true, message: r.text, review: r.review || null });
-      return Response.json({ ok: false, error: r.error || r.skipped || "Falha no envio.", message: r.text, review: r.review || null });
+      return Response.json({ ok: false, error: r.error || "Falha no envio.", message: r.text, review: r.review || null });
     }
 
     if (action === "bot_simulate") {
@@ -135,23 +134,32 @@ export default async function (req) {
       }
     } catch {}
 
-    const tz = await loadTimezone(svc);
-    const now = zonedToday(tz);
+    const globalTz = await loadTimezone(svc);
+    const stores = await svc.entities.Store.list("name", 500);
     const cfgs = await svc.entities.TelegramAlert.filter({ enabled: true }, "-created_date", 500);
-    const due = (cfgs || []).filter(
-      (c) => c.chat_id && c.notify_hour === now.hour && c.last_sent_date !== now.date
-    );
-    const data = due.length > 0 ? await loadDayData(svc, now.date) : null;
+    // "Due" por gestor: o horário do aviso é interpretado no fuso das lojas
+    // dele (uma loja em outro fuso recebe o resumo na hora certa de lá).
+    const due = [];
+    for (const c of (cfgs || [])) {
+      if (!c.chat_id) continue;
+      const scope = await resolveManagerScope(svc, c, globalTz, stores);
+      if (scope.skipped) continue;
+      const nowTz = zonedToday(scope.tz);
+      if (c.notify_hour === nowTz.hour && c.last_sent_date !== nowTz.date) {
+        due.push({ cfg: c, storeIds: scope.storeIds, tz: scope.tz, now: nowTz });
+      }
+    }
+    const data = due.length > 0 ? await loadDayData(svc, due[0].now.date) : null;
 
     const results = [];
-    for (const cfg of due) {
+    for (const d of due) {
       try {
-        results.push(await runDigestForConfig(svc, cfg, data, tz, now.date, now.hour, token, false));
+        results.push(await runDigestForConfig(svc, d.cfg, data, d.tz, d.now.date, d.now.hour, token, false, d.storeIds));
       } catch (e) {
         results.push({ error: e.message });
       }
     }
-    return Response.json({ ok: true, date: now.date, hour: now.hour, due: due.length, results });
+    return Response.json({ ok: true, due: due.length, results });
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });
   }

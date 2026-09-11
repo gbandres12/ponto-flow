@@ -2,12 +2,12 @@ import jsPDF from "jspdf";
 import { computeEmployeeDays, expectedHoursForDay } from "@/lib/hourBankCalc";
 import { punchMeta } from "@/lib/punchTypes";
 import { reasonDisplay } from "@/lib/adjustmentReasons";
-import { zonedTimeStr, zonedToISO, addDaysStr, dowOfDateStr } from "@/lib/timezone";
+import { zonedTimeStr, zonedToISO, addDaysStr, dowOfDateStr, resolveStoreTz } from "@/lib/timezone";
 
-// Hora exibida sempre no fuso fixo da operação.
-function fmtTime(ts) {
+// Hora exibida no fuso da loja do funcionário (fuso próprio ou padrão da operação).
+function fmtTime(ts, tz) {
   if (!ts) return "";
-  return zonedTimeStr(ts);
+  return zonedTimeStr(ts, tz);
 }
 
 function pad(n) { return String(n).padStart(2, "0"); }
@@ -100,15 +100,17 @@ function fmtMoney(v) {
   return (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
-// Horário do ajuste interpretado no fuso fixo da operação (não do navegador).
-function timeOnDate(dateStr, timeStr) {
+// Horário do ajuste interpretado no fuso da loja (não do navegador).
+function timeOnDate(dateStr, timeStr, tz) {
   if (!timeStr) return null;
-  const iso = zonedToISO(dateStr, timeStr);
+  const iso = zonedToISO(dateStr, timeStr, tz);
   return iso ? new Date(iso) : null;
 }
 
 export function exportFrequencySheet({ employee, store, start, end, punches, adjustments, vacations, absences, holidays }) {
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  // Todo o extrato usa o fuso da loja (próprio, ou o padrão da operação).
+  const tz = resolveStoreTz(store);
   const W = 297, H = 210, m = 8;
   const cw = W - m * 2;
   const daily = buildDailyMap(punches);
@@ -123,10 +125,10 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
     if (!a.date) return;
     if (a.kind === "worked") {
       daily[a.date] = {
-        entry: a.entry_time ? timeOnDate(a.date, a.entry_time) : null,
-        lunch_out: a.lunch_out_time ? timeOnDate(a.date, a.lunch_out_time) : null,
-        lunch_in: a.lunch_in_time ? timeOnDate(a.date, a.lunch_in_time) : null,
-        exit: a.exit_time ? timeOnDate(a.date, a.exit_time) : null,
+        entry: a.entry_time ? timeOnDate(a.date, a.entry_time, tz) : null,
+        lunch_out: a.lunch_out_time ? timeOnDate(a.date, a.lunch_out_time, tz) : null,
+        lunch_in: a.lunch_in_time ? timeOnDate(a.date, a.lunch_in_time, tz) : null,
+        exit: a.exit_time ? timeOnDate(a.date, a.exit_time, tz) : null,
       };
     } else {
       daily[a.date] = { entry: null, lunch_out: null, lunch_in: null, exit: null };
@@ -220,10 +222,10 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
     const balance = dailyBalanceMinutes(dp, store, dow);
     const vals = {
       dia: String(parseInt(dstr.slice(8), 10)),
-      e1: dp.entry ? fmtTime(dp.entry) : "",
-      s1: dp.lunch_out ? fmtTime(dp.lunch_out) : "",
-      e2: dp.lunch_in ? fmtTime(dp.lunch_in) : "",
-      s2: dp.exit ? fmtTime(dp.exit) : "",
+      e1: dp.entry ? fmtTime(dp.entry, tz) : "",
+      s1: dp.lunch_out ? fmtTime(dp.lunch_out, tz) : "",
+      e2: dp.lunch_in ? fmtTime(dp.lunch_in, tz) : "",
+      s2: dp.exit ? fmtTime(dp.exit, tz) : "",
       he: st?.isHoliday ? "" : fmtDuration(balance),
     };
     cols.forEach((c, i) => {
