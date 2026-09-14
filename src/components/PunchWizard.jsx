@@ -45,6 +45,10 @@ export default function PunchWizard() {
   // a próxima (evita que alguém "reaproveite" o aparelho logo em seguida).
   const MIN_GAP_MS = 60_000;
   const [confirmGap, setConfirmGap] = useState(null);
+  // Trava de jornada por loja: se o funcionário já tem marcação hoje em outra
+  // loja, o quiosque bloqueia a continuidade — o dia deve ser concluído onde
+  // começou. Nenhum registro é criado.
+  const [storeLock, setStoreLock] = useState(null);
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
@@ -172,6 +176,7 @@ export default function PunchWizard() {
     setTodayRecords([]);
     setLoadingToday(false);
     setEmpStatus({});
+    setStoreLock(null);
     setStep("qr");
   }
 
@@ -184,13 +189,23 @@ export default function PunchWizard() {
     // Reset do historico do dia ANTES de carregar o novo funcionario,
     // evita calcular a proxima marcacao com dados do funcionario anterior.
     setTodayRecords([]);
+    setStoreLock(null);
     setLoadingToday(true);
-    setStep("face");
-    const today = zonedTodayStr(tzOf(emp.store_id));
+    // "Hoje" no fuso da loja escaneada (próprio ou padrão da operação).
+    const today = zonedTodayStr(tzOf(selectedStore.id));
     base44.entities.PunchRecord
       .filter({ work_date: today, employee_id: emp.id })
       .then((recs) => {
-        setTodayRecords(recs);
+        // Trava por loja: qualquer marcação do dia em outra loja bloqueia a
+        // continuidade da jornada aqui.
+        const other = (recs || []).find((r) => r.store_id && r.store_id !== selectedStore.id);
+        if (other) {
+          setStoreLock({ employee: emp, storeName: other.store_name || "outra loja" });
+          setSelectedEmployee(null);
+          return;
+        }
+        setTodayRecords(recs || []);
+        setStep("face");
       })
       .catch(() => {
         setTodayRecords([]);
@@ -354,6 +369,23 @@ export default function PunchWizard() {
             </div>
             {selectedStore && (
               <div className="text-xs text-[hsl(0_0%_63.9%)]">Ponto na loja: <span className="text-white font-medium">{selectedStore.name}</span></div>
+            )}
+            {storeLock && (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-4 flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rose-500/15 flex items-center justify-center shrink-0">
+                  <AlertTriangle className="w-5 h-5 text-rose-400" />
+                </div>
+                <div>
+                  <div className="text-sm font-medium text-rose-300">Jornada iniciada em outra loja</div>
+                  <p className="text-xs text-rose-400/90 mt-1 leading-relaxed">
+                    <span className="text-white font-medium">{storeLock.employee.full_name}</span> já registrou ponto hoje na loja{" "}
+                    <span className="text-white font-medium">{storeLock.storeName}</span>. As marcações do dia devem ser concluídas na mesma loja.
+                  </p>
+                  <p className="text-[11px] text-[hsl(0_0%_63.9%)] mt-2">
+                    Em caso de erro no registro, o gestor pode ajustar pelo painel.
+                  </p>
+                </div>
+              </div>
             )}
             {loadingEmps ? (
               <div className="flex items-center gap-2 text-sm text-[hsl(0_0%_63.9%)]"><Loader2 className="w-4 h-4 animate-spin" /> Carregando funcionários...</div>
