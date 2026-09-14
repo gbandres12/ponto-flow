@@ -336,10 +336,10 @@ export default function AccessControl() {
                                 <Briefcase className="w-3.5 h-3.5" /> Funcionário
                               </button>
                             )}
-                            {isAdmin && !isMe && g.key === "manager" && (
+                            {isAdmin && !isMe && (g.key === "manager" || g.key === "admin") && (
                               <button
                                 onClick={() => openAssign(u)}
-                                title="Lojas que esse gerente administra"
+                                title="Lojas que esse usuário acessa e recebe avisos"
                                 className="flex items-center gap-1 text-[11px] text-[hsl(0_0%_63.9%)] hover:text-indigo-300 px-2.5 py-2 rounded-lg hover:bg-indigo-500/10 transition-colors min-h-[40px]"
                               >
                                 <Building2 className="w-3.5 h-3.5" /> Lojas
@@ -482,14 +482,14 @@ export default function AccessControl() {
           <div className="w-full max-w-md rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_5%)] p-6" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between mb-2">
               <div>
-                <h2 className="text-lg font-display font-semibold">{assignTarget.account_type === "manager" ? "Lojas do gerente" : "Lojas do ponto"}</h2>
+                <h2 className="text-lg font-display font-semibold">{assignTarget.account_type === "manager" || assignTarget.role === "admin" ? "Lojas do usuário" : "Lojas do ponto"}</h2>
                 <p className="text-xs text-[hsl(0_0%_63.9%)] mt-0.5">{assignTarget.email}</p>
               </div>
               <button onClick={() => setAssignOpen(false)} className="p-2 rounded-lg hover:bg-[hsl(0_0%_14.9%)]">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-xs text-[hsl(0_0%_63.9%)] mb-4">{assignTarget.account_type === "manager" ? "Selecione quais lojas esse gerente administra. Ele verá funcionários, escalas e pontos apenas das lojas selecionadas." : "Selecione em quais lojas este e-mail pode bater ponto. Apenas suas lojas aparecem na lista."}</p>
+            <p className="text-xs text-[hsl(0_0%_63.9%)] mb-4">{assignTarget.account_type === "manager" || assignTarget.role === "admin" ? "Selecione as lojas que este usuário acessa e recebe avisos no Telegram. Ele verá funcionários, escalas e pontos apenas das lojas selecionadas." : "Selecione em quais lojas este e-mail pode bater ponto. Apenas suas lojas aparecem na lista."}</p>
             <form onSubmit={handleAssign} className="space-y-4">
               <div>
                 {(() => {
