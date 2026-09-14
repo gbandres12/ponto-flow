@@ -41,7 +41,7 @@ async function runDigestForConfig(svc, cfg, data, tz, dateStr, hour, token, forc
   const ym = dateStr.slice(0, 7);
   if (day >= 21 || force) {
     if (force || cfg.review_sent_month !== ym) {
-      const reviewAlerts = collectMonthReview(data, dateStr, tz, scope.storeIds);
+      const reviewAlerts = collectMonthReview(data, dateStr, tz, storeIds);
       if (reviewAlerts.length > 0 || force) {
         review = composeReviewText(reviewAlerts, dateStr);
         if (!force) {
