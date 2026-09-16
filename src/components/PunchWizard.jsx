@@ -197,8 +197,11 @@ export default function PunchWizard() {
       .filter({ work_date: today, employee_id: emp.id })
       .then((recs) => {
         // Trava por loja: qualquer marcação do dia em outra loja bloqueia a
-        // continuidade da jornada aqui.
-        const other = (recs || []).find((r) => r.store_id && r.store_id !== selectedStore.id);
+        // continuidade da jornada aqui. Gerentes (Gerente, Sub Gerente,
+        // Gerente de Loja, etc.) estão liberados: podem iniciar o dia em uma
+        // loja e continuar marcando ponto em outras lojas do grupo.
+        const isManagerRole = (emp.role || "").toLowerCase().includes("gerente");
+        const other = isManagerRole ? null : (recs || []).find((r) => r.store_id && r.store_id !== selectedStore.id);
         if (other) {
           setStoreLock({ employee: emp, storeName: other.store_name || "outra loja" });
           setSelectedEmployee(null);
