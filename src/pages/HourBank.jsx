@@ -73,10 +73,13 @@ export default function HourBank() {
   async function loadAll() {
     setLoading(true);
     try {
+      // Marcações do período selecionado — um mês cheio tem mais registros do
+      // que um limite fixo, e os primeiros dias do mês ficavam de fora.
+      const pr = periodRange(period, periodDate);
       const [emps, sts, recs, abs, vac, adj, hol] = await Promise.all([
         base44.entities.Employee.list("-created_date", 500),
         base44.entities.Store.list("name"),
-        base44.entities.PunchRecord.list("-timestamp", 3000),
+        base44.entities.PunchRecord.filter({ work_date: { $gte: pr.start, $lte: pr.end } }).catch(() => []),
         base44.entities.Absence.list("-created_date", 1000).catch(() => []),
         base44.entities.Vacation.list("-created_date", 1000).catch(() => []),
         base44.entities.DayAdjustment.list("-created_date", 2000).catch(() => []),
@@ -93,7 +96,7 @@ export default function HourBank() {
     setLoading(false);
   }
 
-  useEffect(() => { loadAll(); }, []);
+  useEffect(() => { loadAll(); }, [period, periodDate]);
 
   const range = useMemo(() => periodRange(period, periodDate), [period, periodDate]);
 

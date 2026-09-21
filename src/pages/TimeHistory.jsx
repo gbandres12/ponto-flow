@@ -63,13 +63,18 @@ export default function TimeHistory() {
     }
   }
 
+  const range = useMemo(() => computeRange(period, periodDate), [period, periodDate]);
+
   useEffect(() => {
     if (!user) return;
     if (!canView) { setLoading(false); return; }
     (async () => {
       try {
+        // Carrega exatamente o período selecionado: um mês cheio tem mais
+        // marcações do que um limite fixo, e os primeiros dias do mês
+        // (incluindo as entradas) ficavam de fora da tela e do PDF.
         const [recs, sts] = await Promise.all([
-          base44.entities.PunchRecord.list("-timestamp", 2000),
+          base44.entities.PunchRecord.filter({ work_date: { $gte: range.start, $lte: range.end } }).catch(() => []),
           base44.entities.Store.list("name"),
         ]);
         setRecords(recs);
@@ -77,7 +82,7 @@ export default function TimeHistory() {
       } catch {}
       setLoading(false);
     })();
-  }, [user, canView]);
+  }, [user, canView, range.start, range.end]);
 
   const storeList = isEmployeeView ? stores.filter((s) => myStoreIds.includes(s.id)) : stores;
 
@@ -87,8 +92,6 @@ export default function TimeHistory() {
       setStoreFilter(storeList[0].id);
     }
   }, [isEmployeeView, storeFilter, storeList]);
-
-  const range = useMemo(() => computeRange(period, periodDate), [period, periodDate]);
 
   const filtered = records.filter((r) => {
     const wd = r.work_date || (r.timestamp || "").slice(0, 10);
@@ -110,6 +113,8 @@ export default function TimeHistory() {
       if (!groups[key]) groups[key] = [];
       groups[key].push(r);
     });
+    // Dentro do dia, ordem cronológica: a Entrada aparece no topo do dia.
+    Object.values(groups).forEach((g) => g.sort((a, b) => (a.timestamp || "").localeCompare(b.timestamp || "")));
     return Object.entries(groups).sort((a, b) => b[0].localeCompare(a[0]));
   }
 
