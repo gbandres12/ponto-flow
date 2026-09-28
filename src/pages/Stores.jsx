@@ -7,7 +7,7 @@ import { COMMON_TIMEZONES } from "@/lib/timezone";
 import StoreQR from "@/components/StoreQR";
 import StoreEmployees from "@/components/StoreEmployees";
 
-const empty = { name: "", code: "", address: "", cnpj: "", activity: "", manager_name: "", daily_hours: 8, works_saturday: false, timezone: "" };
+const empty = { name: "", code: "", address: "", cnpj: "", activity: "", manager_name: "", daily_hours: 8, works_saturday: false, timezone: "", require_epi: false };
 
 export default function Stores() {
   const { user } = useAuth();
@@ -159,6 +159,7 @@ export default function Stores() {
                     </div>
                   )}
                   {s.manager_name && <div>Gerente: {s.manager_name}</div>}
+                  {s.require_epi && <div className="text-amber-300">Exige EPI na batida</div>}
                   {s.timezone && (
                     <div className="flex items-center gap-1.5 text-indigo-300">
                       <Globe className="w-3 h-3" /> Fuso próprio: {s.timezone}
@@ -244,6 +245,13 @@ export default function Stores() {
                   </button>
                 </Field>
               </div>
+              {/cba/i.test(form.name || "") && <button
+                type="button"
+                onClick={() => setForm({ ...form, require_epi: !form.require_epi })}
+                className={`w-full px-3 py-2.5 rounded-xl text-sm font-medium text-left transition-colors min-h-[44px] ${form.require_epi ? "bg-amber-500/15 text-amber-300 border border-amber-500/30" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)]"}`}
+              >
+                {form.require_epi ? "✓ Exige EPI na batida (capacete, colete e bota)" : "Não exige EPI na batida"}
+              </button>}
               <div className="flex gap-3 pt-2">
                 <button type="button" onClick={() => setShowForm(false)} className="flex-1 py-2.5 rounded-xl border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_10%)]">
                   Cancelar

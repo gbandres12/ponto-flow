@@ -78,6 +78,29 @@
     },
     "edit_reason": {
       "type": "string"
+    },
+    "epi_checked": {
+      "type": "boolean",
+      "description": "Batida em unidade que exige EPI"
+    },
+    "epi_helmet": {
+      "type": "boolean",
+      "description": "Capacete identificado na foto"
+    },
+    "epi_vest": {
+      "type": "boolean",
+      "description": "Colete identificado na foto"
+    },
+    "epi_boots_declared": {
+      "type": "boolean",
+      "description": "Funcion\u00e1rio declarou estar de bota"
+    },
+    "epi_missing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Itens de EPI faltantes"
     }
   },
   "required": [

@@ -27,6 +27,7 @@ import CalcTests from '@/pages/CalcTests';
 import Settings from '@/pages/Settings';
 import SheetImport from '@/pages/SheetImport';
 import OAuthConsent from '@/pages/OAuthConsent';
+import EpiPanel from '@/pages/EpiPanel';
 // Add page imports here
 
 const AuthenticatedApp = () => {
@@ -76,6 +77,7 @@ const AuthenticatedApp = () => {
         <Route path="/testes-calculo" element={<CalcTests />} />
         <Route path="/configuracoes" element={<Settings />} />
         <Route path="/importar-folha" element={<SheetImport />} />
+        <Route path="/epi" element={<EpiPanel />} />
       </Route>
       <Route path="*" element={<PageNotFound />} />
     </Routes>

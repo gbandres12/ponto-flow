@@ -1,6 +1,7 @@
 import jsPDF from "jspdf";
 import { computeEmployeeDays, expectedHoursForDay } from "@/lib/hourBankCalc";
 import { punchMeta } from "@/lib/punchTypes";
+import { epiDayLabel } from "@/lib/epiCheck";
 import { reasonDisplay } from "@/lib/adjustmentReasons";
 import { zonedTimeStr, zonedToISO, addDaysStr, dowOfDateStr, resolveStoreTz } from "@/lib/timezone";
 
@@ -178,8 +179,14 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
     { key: "e2", label: "Entrada", w: 18 },
     { key: "s2", label: "Saída", w: 18 },
     { key: "he", label: "Saldo", w: 24 },
+    ...(store?.require_epi ? [{ key: "epi", label: "EPI (cap./colete/bota)", w: 46 }] : []),
     { key: "ass", label: "Assinatura", w: 0 },
   ];
+  const punchesByDay = {};
+  (punches || []).forEach((p) => {
+    const d = p.work_date || (p.timestamp || "").slice(0, 10);
+    (punchesByDay[d] = punchesByDay[d] || []).push(p);
+  });
   let totalFixed = 0;
   cols.forEach((c) => { if (c.w) totalFixed += c.w; });
   cols[cols.length - 1].w = cw - totalFixed;
@@ -227,6 +234,7 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
       e2: dp.lunch_in ? fmtTime(dp.lunch_in, tz) : "",
       s2: dp.exit ? fmtTime(dp.exit, tz) : "",
       he: st?.isHoliday ? "" : fmtDuration(balance),
+      epi: epiDayLabel(punchesByDay[dstr]),
     };
     cols.forEach((c, i) => {
       if (c.key === "ass") {

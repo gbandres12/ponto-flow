@@ -7,6 +7,7 @@ import {
 import PunchCamera from "@/components/PunchCamera";
 import QrScanner from "@/components/QrScanner";
 import { nextPunchType, punchMeta, BTN_COLOR, CHIP_COLOR } from "@/lib/punchTypes";
+import { checkEpi } from "@/lib/epiCheck";
 import { zonedClockStr, zonedDateLabel, zonedDateStr, resolveStoreTz, zonedTimeStr, zonedTodayStr, loadAppTimezone } from "@/lib/timezone";
 
 const STEPS = [
@@ -49,6 +50,7 @@ export default function PunchWizard() {
   // loja, o quiosque bloqueia a continuidade — o dia deve ser concluído onde
   // começou. Nenhum registro é criado.
   const [storeLock, setStoreLock] = useState(null);
+  const [bootsOk, setBootsOk] = useState(false);
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
@@ -190,6 +192,7 @@ export default function PunchWizard() {
     // evita calcular a proxima marcacao com dados do funcionario anterior.
     setTodayRecords([]);
     setStoreLock(null);
+    setBootsOk(false);
     setLoadingToday(true);
     // "Hoje" no fuso da loja escaneada (próprio ou padrão da operação).
     const today = zonedTodayStr(tzOf(selectedStore.id));
@@ -225,6 +228,7 @@ export default function PunchWizard() {
   const punchType = nextPunchType(todayRecords);
   const meta = punchMeta(punchType);
   const stepIdx = STEPS.findIndex((s) => s.key === step);
+  const requireEpi = !!(selectedStore && storesMap[selectedStore.id]?.require_epi);
 
   function lastPunchOf(records) {
     if (!records || records.length === 0) return null;
@@ -238,8 +242,10 @@ export default function PunchWizard() {
     try {
       const file = new File([photoBlob], `punch_${Date.now()}.jpg`, { type: "image/jpeg" });
       const { file_url } = await base44.integrations.Core.UploadFile({ file });
+      const epi = requireEpi ? await checkEpi(file_url, bootsOk) : {};
       const ts = new Date().toISOString();
       await base44.entities.PunchRecord.create({
+        ...epi,
         employee_id: selectedEmployee.id,
         employee_name: selectedEmployee.full_name,
         store_id: selectedStore.id,
@@ -256,7 +262,7 @@ export default function PunchWizard() {
         face_verified: true,
         status: "approved",
       });
-      setResult({ success: true, punchType });
+      setResult({ success: true, punchType, epiMissing: epi.epi_missing || [] });
       setTodayRecords((prev) => [...prev, { punch_type: punchType, timestamp: ts }]);
     } catch {
       setResult({ error: "Falha ao registrar ponto. Tente novamente." });
@@ -458,6 +464,15 @@ export default function PunchWizard() {
                 )}
               </div>
             )}
+            {requireEpi && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2">
+                <p className="text-xs text-amber-300">Unidade com EPI obrigatório: na foto devem aparecer o <b>capacete</b> e o <b>colete</b>.</p>
+                <label className="flex items-center gap-3 min-h-[44px] cursor-pointer">
+                  <input type="checkbox" checked={bootsOk} onChange={(e) => setBootsOk(e.target.checked)} className="w-5 h-5 accent-amber-500" />
+                  <span className="text-sm">Declaro que estou usando bota de segurança</span>
+                </label>
+              </div>
+            )}
             <PunchCamera onCapture={onCapture} capturedUrl={photoUrl} />
             {photoBlob && (
               <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-sm text-emerald-400">
@@ -478,6 +493,11 @@ export default function PunchWizard() {
         <div className="flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-sm text-emerald-400">
           <span className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> {punchMeta(result.punchType).label} registrada com sucesso!</span>
           <button onClick={fullRestart} className="text-xs text-emerald-300 hover:text-white px-2 py-2 rounded-lg hover:bg-[hsl(0_0%_10%)] min-h-[44px]">Novo registro</button>
+        </div>
+      )}
+      {result?.success && result.epiMissing?.length > 0 && (
+        <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-sm text-amber-300">
+          <AlertTriangle className="w-4 h-4 shrink-0" /> EPI incompleto: {result.epiMissing.join(", ")}. O gestor será avisado.
         </div>
       )}
 
