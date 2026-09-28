@@ -89,4 +89,17 @@
   body {
     @apply bg-background text-foreground font-body;
   }
+
+  /* Itens de grade podem encolher: nomes longos quebram/truncam em vez de
+     empurrar a tela para os lados no celular. */
+  .grid > * {
+    min-width: 0;
+  }
+
+  /* Evita zoom automático do iOS ao focar campos no celular. */
+  @media (max-width: 640px) {
+    input, select, textarea {
+      font-size: 16px !important;
+    }
+  }
 }
