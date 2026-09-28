@@ -245,13 +245,13 @@ export default function Stores() {
                   </button>
                 </Field>
               </div>
-              <button
+              {/cba/i.test(form.name || "") && <button
                 type="button"
                 onClick={() => setForm({ ...form, require_epi: !form.require_epi })}
                 className={`w-full px-3 py-2.5 rounded-xl text-sm font-medium text-left transition-colors min-h-[44px] ${form.require_epi ? "bg-amber-500/15 text-amber-300 border border-amber-500/30" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)]"}`}
               >
                 {form.require_epi ? "✓ Exige EPI na batida (capacete, colete e bota)" : "Não exige EPI na batida"}
-              </button>
+              </button>}
               <div className="flex gap-3 pt-2">
                 <button type="button" onClick={() => setShowForm(false)} className="flex-1 py-2.5 rounded-xl border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_10%)]">
                   Cancelar
