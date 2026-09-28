@@ -76,11 +76,11 @@ export default function Layout() {
 
       {/* Sidebar */}
       <aside
-        className={`fixed lg:sticky top-0 left-0 z-30 h-screen w-64 shrink-0 border-r border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_5%)] transition-transform duration-300 lg:translate-x-0 ${
+        className={`fixed lg:sticky top-0 left-0 z-30 h-screen h-[100dvh] w-64 shrink-0 flex flex-col overflow-hidden border-r border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_5%)] transition-transform duration-300 lg:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="hidden lg:flex items-center gap-2.5 px-6 h-16 border-b border-[hsl(0_0%_14.9%)]">
+        <div className="hidden lg:flex shrink-0 items-center gap-2.5 px-6 h-16 border-b border-[hsl(0_0%_14.9%)]">
           <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
             <Clock className="w-5 h-5 text-white" />
           </div>
@@ -90,7 +90,7 @@ export default function Layout() {
           </div>
         </div>
 
-        <nav className="p-3 space-y-1">
+        <nav className="flex-1 min-h-0 overflow-y-auto overscroll-contain [scrollbar-width:thin] [scrollbar-color:hsl(0_0%_20%)_transparent] p-3 space-y-1">
           {visibleNav.map((item) => {
             const Icon = item.icon;
             return (
