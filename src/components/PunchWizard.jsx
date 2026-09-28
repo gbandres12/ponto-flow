@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import PunchCamera from "@/components/PunchCamera";
 import QrScanner from "@/components/QrScanner";
+import MoodQuestion from "@/components/MoodQuestion";
 import { nextPunchType, punchMeta, BTN_COLOR, CHIP_COLOR } from "@/lib/punchTypes";
 import { checkEpi } from "@/lib/epiCheck";
 import { zonedClockStr, zonedDateLabel, zonedDateStr, resolveStoreTz, zonedTimeStr, zonedTodayStr, loadAppTimezone } from "@/lib/timezone";
@@ -262,7 +263,12 @@ export default function PunchWizard() {
         face_verified: true,
         status: "approved",
       });
-      setResult({ success: true, punchType, epiMissing: epi.epi_missing || [] });
+      setResult({
+        success: true, punchType, epiMissing: epi.epi_missing || [],
+        // Pergunta de energia só na primeira marcação do dia.
+        askMood: todayRecords.length === 0,
+        workDate: zonedDateStr(ts, tzOf(selectedEmployee.store_id)),
+      });
       setTodayRecords((prev) => [...prev, { punch_type: punchType, timestamp: ts }]);
     } catch {
       setResult({ error: "Falha ao registrar ponto. Tente novamente." });
@@ -499,6 +505,16 @@ export default function PunchWizard() {
         <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-sm text-amber-300">
           <AlertTriangle className="w-4 h-4 shrink-0" /> EPI incompleto: {result.epiMissing.join(", ")}. O gestor será avisado.
         </div>
+      )}
+
+      {result?.success && result.askMood && selectedEmployee && (
+        <MoodQuestion
+          employee={selectedEmployee}
+          store={selectedStore}
+          punchType={result.punchType}
+          workDate={result.workDate}
+          onDone={() => setResult((r) => (r ? { ...r, askMood: false } : r))}
+        />
       )}
 
       {/* Confirmação anti-confusão (quiosque compartilhado) */}
