@@ -7,7 +7,7 @@ import PunchEditDialog from "@/components/PunchEditDialog";
 import ReasonPicker from "@/components/ReasonPicker";
 import MissingPunches from "@/components/MissingPunches";
 import { punchMeta, CHIP_COLOR } from "@/lib/punchTypes";
-import { Image } from "@/components/ui/image";
+import Image from "@/components/PrivatePhoto";
 import { addDaysStr, dowOfDateStr, lastDayOfMonthStr, zonedTodayStr, zonedTimeStr, zonedDateTimeStr } from "@/lib/timezone";
 
 function todayStr() { return zonedTodayStr(); }

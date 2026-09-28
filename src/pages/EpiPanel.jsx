@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { HardHat, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
-import { Image } from "@/components/ui/image";
+import Image from "@/components/PrivatePhoto";
 import { punchMeta } from "@/lib/punchTypes";
 import { zonedTodayStr, zonedTimeStr } from "@/lib/timezone";
 

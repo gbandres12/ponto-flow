@@ -242,8 +242,12 @@ export default function PunchWizard() {
     setConfirmGap(null);
     try {
       const file = new File([photoBlob], `punch_${Date.now()}.jpg`, { type: "image/jpeg" });
-      const { file_url } = await base44.integrations.Core.UploadFile({ file });
-      const epi = requireEpi ? await checkEpi(file_url, bootsOk) : {};
+      const { file_uri: file_url } = await base44.integrations.Core.UploadPrivateFile({ file });
+      let epi = {};
+      if (requireEpi) {
+        const { signed_url } = await base44.integrations.Core.CreateFileSignedUrl({ file_uri: file_url, expires_in: 600 });
+        epi = await checkEpi(signed_url, bootsOk);
+      }
       const ts = new Date().toISOString();
       await base44.entities.PunchRecord.create({
         ...epi,
