@@ -71,6 +71,17 @@ export function collectAlerts(cfg, data, dateStr, tz, storeIds) {
     });
     if (!f || f.skip) return;
 
+    // EPI incompleto no dia (unidades que exigem EPI).
+    const epiMiss = new Set<string>();
+    if (cfg.alert_epi !== false) {
+      data.punches.forEach((p) => {
+        if (p.employee_id === emp.id && p.work_date === dateStr && p.epi_checked) {
+          (p.epi_missing || []).forEach((m) => epiMiss.add(m));
+        }
+      });
+    }
+    const epiFaltando = [...epiMiss];
+
     let entry;
     if (f.falta) {
       if (!cfg.alert_faltas) return;
@@ -78,8 +89,8 @@ export function collectAlerts(cfg, data, dateStr, tz, storeIds) {
     } else {
       const lateMin = cfg.alert_atrasos ? f.lateMin : 0;
       const missing = cfg.alert_incompletas ? f.missing : [];
-      if (lateMin <= 0 && missing.length === 0) return;
-      entry = { nome: emp.full_name, entrada: f.entryTime, atraso_min: lateMin, batidas_faltantes: missing };
+      if (lateMin <= 0 && missing.length === 0 && epiFaltando.length === 0) return;
+      entry = { nome: emp.full_name, entrada: f.entryTime, atraso_min: lateMin, batidas_faltantes: missing, epi_faltando: epiFaltando };
     }
     const key = store.name || store.id;
     (byStore[key] = byStore[key] || []).push(entry);
@@ -102,6 +113,9 @@ export function composeStructuredText(alerts, hour, dateLabel) {
       if (f.atraso_min > 0) bits.push(`${f.atraso_min} min de atraso (entrou às ${f.entrada})`);
       if (f.batidas_faltantes && f.batidas_faltantes.length > 0) {
         bits.push(`sem registrar ${f.batidas_faltantes.join(", ")}`);
+      }
+      if (f.epi_faltando && f.epi_faltando.length > 0) {
+        bits.push(`⛑️ EPI incompleto (sem ${f.epi_faltando.join(", ")})`);
       }
       return `• ${f.nome}: ${bits.join(" e ")}`;
     });
