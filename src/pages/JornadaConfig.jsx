@@ -39,19 +39,7 @@ function normalizeSchedule(s) {
   return out;
 }
 
-function buildScheduleToSave(sched) {
-  const out = {};
-  for (const d of WEEK_DAYS) {
-    const cfg = sched[d];
-    const hours = cfg.workday ? cfg.shifts.reduce((s, sh) => s + shiftHours(sh), 0) : 0;
-    out[d] = {
-      workday: cfg.workday,
-      shifts: cfg.shifts,
-      expected_hours: Number(hours.toFixed(2)),
-    };
-  }
-  return out;
-}
+import { buildScheduleToSave } from "@/lib/scheduleBuild";
 
 const inputCls = "w-full px-2.5 py-2 rounded-lg bg-[hsl(0_0%_10%)] border border-[hsl(0_0%_14.9%)] text-sm tabular-nums focus:outline-none focus:border-indigo-500 min-h-[40px]";
 

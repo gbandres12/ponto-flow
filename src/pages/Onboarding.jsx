@@ -114,6 +114,15 @@ export default function Onboarding() {
           <h1 className="text-2xl font-display font-semibold tracking-tight">{stores && stores.length > 0 ? "Adicionar outra loja" : "Crie sua primeira loja"}</h1>
           <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">Cadastre a empresa que você vai gerenciar. Cada dono só vê suas próprias lojas.</p>
         </div>
+        {stores && stores.length === 0 && (
+          <a href="/configuracao-inicial" className="mb-5 flex items-center justify-between gap-3 rounded-2xl border border-indigo-500/40 bg-indigo-500/10 p-4 min-h-[56px] hover:bg-indigo-500/15 transition-colors">
+            <div>
+              <div className="text-sm font-medium text-indigo-200">Configuração guiada (recomendado)</div>
+              <div className="text-xs text-[hsl(0_0%_63.9%)] mt-0.5">Loja, horário, funcionário e QR Code em ~3 minutos.</div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-indigo-300 shrink-0" />
+          </a>
+        )}
         {stores && stores.length > 0 && (
           <div className="mb-5 rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-4">
             <div className="text-xs font-medium text-[hsl(0_0%_63.9%)] uppercase tracking-wider mb-2">Suas lojas</div>

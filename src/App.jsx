@@ -27,6 +27,7 @@ import CalcTests from '@/pages/CalcTests';
 import Settings from '@/pages/Settings';
 import SheetImport from '@/pages/SheetImport';
 import OAuthConsent from '@/pages/OAuthConsent';
+import SetupWizard from '@/pages/SetupWizard';
 // Add page imports here
 
 const AuthenticatedApp = () => {
@@ -57,6 +58,7 @@ const AuthenticatedApp = () => {
     <Routes>
       <Route path="/onboarding" element={<Onboarding />} />
       <Route path="/oauth/consent" element={<OAuthConsent />} />
+      <Route path="/configuracao-inicial" element={<SetupWizard />} />
       <Route element={<Layout />}>
         <Route path="/" element={<Home />} />
         <Route path="/ponto" element={<PunchClock />} />
