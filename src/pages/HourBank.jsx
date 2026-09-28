@@ -13,6 +13,7 @@ import DayJustifyDialog from "@/components/DayJustifyDialog";
 import PunchEditDialog from "@/components/PunchEditDialog";
 import PunchAddDialog from "@/components/PunchAddDialog";
 import { minToHHmm } from "@/lib/hourFormat";
+import { loadPunchesInRange } from "@/lib/loadPunches";
 import { resolveStoreTz, zonedTodayStr, zonedTimeStr } from "@/lib/timezone";
 
 function todayStr() { return zonedTodayStr(); }
@@ -50,6 +51,7 @@ export default function HourBank() {
   const canEdit = user?.role === "admin" || user?.data?.account_type === "manager";
 
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [employees, setEmployees] = useState([]);
   const [stores, setStores] = useState([]);
   const [punches, setPunches] = useState([]);
@@ -79,7 +81,7 @@ export default function HourBank() {
       const [emps, sts, recs, abs, vac, adj, hol] = await Promise.all([
         base44.entities.Employee.list("-created_date", 500),
         base44.entities.Store.list("name"),
-        base44.entities.PunchRecord.filter({ work_date: { $gte: pr.start, $lte: pr.end } }).catch(() => []),
+        loadPunchesInRange(pr.start, pr.end),
         base44.entities.Absence.list("-created_date", 1000).catch(() => []),
         base44.entities.Vacation.list("-created_date", 1000).catch(() => []),
         base44.entities.DayAdjustment.list("-created_date", 2000).catch(() => []),
@@ -92,7 +94,10 @@ export default function HourBank() {
       setVacations(vac);
       setAdjustments(adj);
       setHolidays(hol);
-    } catch {}
+      setLoadError(false);
+    } catch {
+      setLoadError(true);
+    }
     setLoading(false);
   }
 
@@ -400,6 +405,11 @@ export default function HourBank() {
 
       {loading ? (
         <div className="flex items-center gap-2 text-sm text-[hsl(0_0%_63.9%)]"><Loader2 className="w-4 h-4 animate-spin" /> Carregando...</div>
+      ) : loadError ? (
+        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/5 p-6 text-center text-sm text-rose-300">
+          Não foi possível carregar as marcações. Verifique a internet e tente de novo.
+          <button onClick={loadAll} className="block mx-auto mt-3 px-4 py-2 rounded-xl bg-rose-500 text-white min-h-[44px]">Tentar novamente</button>
+        </div>
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-8 text-center text-[hsl(0_0%_63.9%)]">
           <Hourglass className="w-10 h-10 mx-auto mb-3 opacity-40" />

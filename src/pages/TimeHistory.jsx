@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
 import { MapPin, CheckCircle2, Search, Clock, Download, Loader2, X, User, Store, Pencil, Trash2, UserX, CalendarOff } from "lucide-react";
 import { exportHistoryReport } from "@/lib/historyExport";
+import { loadPunchesInRange } from "@/lib/loadPunches";
 import { useAuth } from "@/lib/AuthContext";
 import PunchEditDialog from "@/components/PunchEditDialog";
 import ReasonPicker from "@/components/ReasonPicker";
@@ -74,7 +75,7 @@ export default function TimeHistory() {
         // marcações do que um limite fixo, e os primeiros dias do mês
         // (incluindo as entradas) ficavam de fora da tela e do PDF.
         const [recs, sts] = await Promise.all([
-          base44.entities.PunchRecord.filter({ work_date: { $gte: range.start, $lte: range.end } }).catch(() => []),
+          loadPunchesInRange(range.start, range.end).catch(() => []),
           base44.entities.Store.list("name"),
         ]);
         setRecords(recs);
