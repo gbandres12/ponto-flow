@@ -9,6 +9,10 @@ import {
   EXTRACT_PROMPT, EXTRACT_SCHEMA, buildRows, monthFromExtract, rowWorkedMinutes, stripAccents,
 } from "@/lib/sheetImport";
 
+function isSpreadsheet(f) {
+  return !!f && /\.(csv|xlsx)$/i.test(f.name || "");
+}
+
 // Importação de folhas de ponto em papel (antigas): foto -> leitura por IA -> conferência -> importação em lote.
 export default function SheetImport() {
   const [phase, setPhase] = useState("upload"); // upload | reading | review | saving | done
@@ -33,8 +37,9 @@ export default function SheetImport() {
   const totalMin = includedRows.reduce((s, r) => s + rowWorkedMinutes(r), 0);
 
   function onPickFile(f) {
+    if (f && /\.xls$/i.test(f.name)) { setError("Arquivo .xls antigo: salve como .xlsx ou .csv no Excel e envie de novo."); return; }
     setFile(f || null);
-    setLocalPreview(f ? URL.createObjectURL(f) : "");
+    setLocalPreview(f && !isSpreadsheet(f) ? URL.createObjectURL(f) : "");
     setError("");
   }
 
@@ -45,15 +50,23 @@ export default function SheetImport() {
     try {
       const { file_url } = await base44.integrations.Core.UploadFile({ file });
       setFileUrl(file_url);
-      const res = await base44.integrations.Core.InvokeLLM({
-        prompt: EXTRACT_PROMPT,
-        file_urls: [file_url],
-        response_json_schema: EXTRACT_SCHEMA,
-      });
-      let data = res;
+      let data;
+      if (isSpreadsheet(file)) {
+        // Planilha (CSV/XLSX): extração estruturada direto das células.
+        const ex = await base44.integrations.Core.ExtractDataFromUploadedFile({ file_url, json_schema: EXTRACT_SCHEMA });
+        data = ex?.status === "success" ? (Array.isArray(ex.output) ? ex.output[0] : ex.output) : null;
+      } else {
+        data = await base44.integrations.Core.InvokeLLM({
+          prompt: EXTRACT_PROMPT,
+          file_urls: [file_url],
+          response_json_schema: EXTRACT_SCHEMA,
+        });
+      }
       if (typeof data === "string") { try { data = JSON.parse(data); } catch { data = null; } }
       if (!data || !Array.isArray(data.days) || data.days.length === 0) {
-        setError("Não consegui ler a folha. Tente uma foto mais nítida, reta e bem iluminada.");
+        setError(isSpreadsheet(file)
+          ? "Não consegui ler a planilha. Confira se ela tem as colunas de dia, entrada, almoço e saída."
+          : "Não consegui ler a folha. Tente uma foto mais nítida, reta e bem iluminada.");
         setPhase("upload");
         return;
       }
@@ -165,13 +178,13 @@ export default function SheetImport() {
           <label className="flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-[hsl(0_0%_20%)] hover:border-indigo-500/60 transition-colors px-6 py-10 cursor-pointer text-center">
             <ScanLine className="w-10 h-10 text-indigo-400" />
             <div>
-              <div className="text-sm font-medium">Toque para escolher ou fotografar a folha</div>
-              <div className="text-xs text-[hsl(0_0%_63.9%)] mt-1">A leitura funciona melhor com a folha plana, bem iluminada e ocupando toda a foto</div>
+              <div className="text-sm font-medium">Escolha a foto da folha ou uma planilha (CSV, Excel .xlsx)</div>
+              <div className="text-xs text-[hsl(0_0%_63.9%)] mt-1">Foto: folha plana e bem iluminada · Planilha: colunas de dia, entrada, saída almoço, volta almoço e saída</div>
             </div>
+            {file && <div className="text-xs text-indigo-300">{file.name}</div>}
             <input
               type="file"
-              accept="image/*"
-              capture="environment"
+              accept="image/*,.csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
               className="hidden"
               onChange={(e) => onPickFile(e.target.files?.[0] || null)}
             />
@@ -253,7 +266,7 @@ export default function SheetImport() {
 
           <div className="grid lg:grid-cols-2 gap-4 items-start">
             <SheetReviewTable rows={rows} onRowChange={onRowChange} />
-            {fileUrl && (
+            {fileUrl && !isSpreadsheet(file) && (
               <div className="lg:sticky lg:top-6 rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-3">
                 <Image src={fileUrl} fittingType="fit" className="w-full rounded-xl block bg-black/40" alt="Foto da folha enviada" />
                 <p className="text-[11px] text-[hsl(0_0%_45%)] mt-2 text-center">Foto enviada — confira os horários ao lado</p>
