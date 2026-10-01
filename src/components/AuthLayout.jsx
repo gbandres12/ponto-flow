@@ -1,23 +1,25 @@
 import React from "react";
-import { Clock } from "lucide-react";
 import AuthBrandPanel from "@/components/AuthBrandPanel";
 
-export default function AuthLayout({ title, subtitle, footer, children }) {
+export default function AuthLayout({ icon: Icon, title, subtitle, footer, children }) {
   return (
-    <div className="dark min-h-screen grid lg:grid-cols-[1.1fr_1fr] bg-background text-foreground font-body">
+    <div className="dark min-h-screen grid lg:grid-cols-2 bg-background text-foreground font-body">
       <AuthBrandPanel />
-      <div className="flex items-center justify-center px-6 py-12">
-        <div className="w-full max-w-sm">
-          <div className="lg:hidden flex items-center gap-2.5 mb-10">
-            <div className="w-9 h-9 rounded-lg bg-white flex items-center justify-center">
-              <Clock className="w-5 h-5 text-black" />
+      <div className="flex items-center justify-center px-4 py-10">
+        <div className="w-full max-w-md">
+          <div className="mb-8">
+            <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-500 mb-5 shadow-lg shadow-indigo-500/20">
+              <Icon className="w-6 h-6 text-white" aria-hidden="true" />
             </div>
-            <span className="font-display font-semibold text-lg tracking-tight">VibePunch</span>
+            <h1 className="text-3xl font-display font-semibold tracking-tight">{title}</h1>
+            {subtitle && <p className="text-muted-foreground mt-2">{subtitle}</p>}
           </div>
-          <h1 className="text-3xl font-display font-semibold tracking-tight">{title}</h1>
-          {subtitle && <p className="text-muted-foreground mt-2 mb-8">{subtitle}</p>}
-          {children}
-          {footer && <p className="text-sm text-muted-foreground mt-8">{footer}</p>}
+          <div className="bg-card rounded-2xl border border-border p-6 sm:p-8">
+            {children}
+          </div>
+          {footer && (
+            <p className="text-center text-sm text-muted-foreground mt-6">{footer}</p>
+          )}
         </div>
       </div>
     </div>

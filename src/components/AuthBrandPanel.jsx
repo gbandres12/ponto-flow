@@ -1,63 +1,44 @@
-import React, { useEffect, useState } from "react";
-import { Clock, MapPin, CheckCircle2, Store } from "lucide-react";
+import React from "react";
+import { Clock, QrCode, Hourglass, Send, ShieldCheck } from "lucide-react";
 
-const punches = [
-  { label: "Entrada", time: "08:02", ok: true },
-  { label: "Saída almoço", time: "12:00", ok: true },
-  { label: "Volta almoço", time: "13:01", ok: true },
-  { label: "Saída", time: "—", ok: false },
+const points = [
+  { icon: QrCode, title: "Ponto com QR, foto e GPS", text: "Comprova presença no local, sem fraude." },
+  { icon: Hourglass, title: "Banco de horas automático", text: "Escalas, feriados, férias e atestados já calculados." },
+  { icon: Send, title: "Alertas no Telegram", text: "Faltas e atrasos chegam ao gestor todo dia." },
+  { icon: ShieldCheck, title: "Várias lojas, um painel", text: "Cada gestor vê só o que é dele." },
 ];
 
 export default function AuthBrandPanel() {
-  const [now, setNow] = useState(new Date());
-  useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t); }, []);
-  const time = now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-  const date = now.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
-
   return (
-    <div className="hidden lg:flex relative flex-col justify-between p-12 overflow-hidden bg-[hsl(240_10%_5%)] border-r border-border">
-      <div className="absolute inset-0 opacity-[0.07] [background-image:linear-gradient(hsl(0_0%_100%)_1px,transparent_1px),linear-gradient(90deg,hsl(0_0%_100%)_1px,transparent_1px)] [background-size:48px_48px]" />
-      <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-[520px] h-[520px] rounded-full bg-indigo-600/20 blur-[120px]" />
-
-      <div className="relative flex items-center gap-2.5">
-        <div className="w-9 h-9 rounded-lg bg-white flex items-center justify-center">
-          <Clock className="w-5 h-5 text-black" />
+    <div className="hidden lg:flex relative flex-col justify-between p-12 overflow-hidden border-r border-border bg-gradient-to-br from-indigo-950 via-background to-violet-950">
+      <div className="absolute -top-32 -left-32 w-96 h-96 rounded-full bg-indigo-500/20 blur-3xl" />
+      <div className="absolute -bottom-40 -right-20 w-96 h-96 rounded-full bg-violet-500/20 blur-3xl" />
+      <div className="relative flex items-center gap-3">
+        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/30">
+          <Clock className="w-5 h-5 text-white" />
         </div>
         <span className="font-display font-semibold text-lg tracking-tight">VibePunch</span>
       </div>
-
-      <div className="relative">
-        <div className="text-7xl font-display font-semibold tracking-tighter tabular-nums">{time}</div>
-        <div className="text-sm text-muted-foreground capitalize mt-1">{date}</div>
-
-        <div className="mt-10 max-w-sm rounded-2xl border border-white/10 bg-white/[0.03] backdrop-blur p-5 shadow-2xl">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2 text-sm font-medium"><Store className="w-4 h-4 text-indigo-300" /> Loja Centro</div>
-            <span className="flex items-center gap-1 text-[11px] text-emerald-400"><MapPin className="w-3 h-3" /> no local</span>
-          </div>
-          <div className="space-y-2">
-            {punches.map((p) => (
-              <div key={p.label} className="flex items-center justify-between text-sm">
-                <span className="flex items-center gap-2 text-muted-foreground">
-                  <CheckCircle2 className={`w-4 h-4 ${p.ok ? "text-emerald-400" : "text-white/20"}`} /> {p.label}
-                </span>
-                <span className="tabular-nums font-medium">{p.time}</span>
+      <div className="relative space-y-8">
+        <h2 className="text-4xl font-display font-semibold tracking-tight leading-tight">
+          Controle de ponto que<br />
+          <span className="bg-gradient-to-r from-indigo-400 to-violet-400 bg-clip-text text-transparent">fecha a folha sozinho.</span>
+        </h2>
+        <div className="grid gap-5">
+          {points.map(({ icon: Icon, title, text }) => (
+            <div key={title} className="flex gap-4">
+              <div className="w-10 h-10 shrink-0 rounded-xl bg-muted/60 border border-border flex items-center justify-center">
+                <Icon className="w-5 h-5 text-indigo-300" />
               </div>
-            ))}
-          </div>
-          <div className="mt-4 pt-4 border-t border-white/10 flex justify-between text-xs">
-            <span className="text-muted-foreground">Saldo do mês</span>
-            <span className="text-emerald-400 font-medium tabular-nums">+04:35</span>
-          </div>
+              <div>
+                <div className="text-sm font-medium">{title}</div>
+                <div className="text-sm text-muted-foreground">{text}</div>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
-
-      <div className="relative">
-        <p className="text-2xl font-display font-medium tracking-tight leading-snug max-w-md">
-          O ponto das suas lojas, do registro ao fechamento da folha.
-        </p>
-        <p className="text-xs text-muted-foreground mt-3">QR, foto e GPS · Banco de horas · Alertas no Telegram</p>
-      </div>
+      <p className="relative text-xs text-muted-foreground">Dados protegidos e isolados por loja.</p>
     </div>
   );
 }
