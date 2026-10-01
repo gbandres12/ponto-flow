@@ -44,6 +44,10 @@
     "require_epi": {
       "type": "boolean",
       "description": "Exige checagem de EPI (capacete, colete e bota) na batida"
+    },
+    "daily_pay_mode": {
+      "type": "boolean",
+      "description": "Remunera\u00e7\u00e3o por di\u00e1ria: desconto por falta, falta de segunda, dia especial e dias de pagamento"
     }
   },
   "required": [

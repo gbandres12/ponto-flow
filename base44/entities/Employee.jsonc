@@ -51,6 +51,22 @@
     "meal_allowance": {
       "type": "number"
     },
+    "absence_fee": {
+      "type": "number",
+      "description": "Desconto por falta (lojas com di\u00e1ria)"
+    },
+    "monday_absence_fee": {
+      "type": "number",
+      "description": "Desconto por falta na segunda-feira"
+    },
+    "special_day_rate": {
+      "type": "number",
+      "description": "Valor por dia trabalhado em feriado, s\u00e1bado ou domingo"
+    },
+    "pay_days": {
+      "type": "string",
+      "description": "Dias de pagamento, ex.: 05 e 20 ou Semanal - s\u00e1bado"
+    },
     "status": {
       "type": "string",
       "enum": [

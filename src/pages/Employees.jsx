@@ -3,6 +3,7 @@ import { base44 } from "@/api/base44Client";
 import { Users, Plus, X, Trash2, Pencil, Loader2, Building2, Search, FileText } from "lucide-react";
 import { exportFrequencySheet } from "@/lib/timesheetExport";
 import SalaryFields from "@/components/SalaryFields";
+import DailyPayFields from "@/components/DailyPayFields";
 
 const emptyForm = {
   full_name: "",
@@ -20,6 +21,10 @@ const emptyForm = {
   overtime_rate: "",
   transport_allowance: "",
   meal_allowance: "",
+  absence_fee: "",
+  monday_absence_fee: "",
+  special_day_rate: "",
+  pay_days: "",
   status: "active",
 };
 
@@ -102,6 +107,10 @@ export default function Employees() {
       overtime_rate: emp.overtime_rate ?? "",
       transport_allowance: emp.transport_allowance ?? "",
       meal_allowance: emp.meal_allowance ?? "",
+      absence_fee: emp.absence_fee ?? "",
+      monday_absence_fee: emp.monday_absence_fee ?? "",
+      special_day_rate: emp.special_day_rate ?? "",
+      pay_days: emp.pay_days || "",
       status: emp.status || "active",
     });
     setShowForm(true);
@@ -121,6 +130,9 @@ export default function Employees() {
         overtime_rate: form.overtime_rate ? Number(form.overtime_rate) : null,
         transport_allowance: form.transport_allowance ? Number(form.transport_allowance) : null,
         meal_allowance: form.meal_allowance ? Number(form.meal_allowance) : null,
+        absence_fee: form.absence_fee ? Number(form.absence_fee) : null,
+        monday_absence_fee: form.monday_absence_fee ? Number(form.monday_absence_fee) : null,
+        special_day_rate: form.special_day_rate ? Number(form.special_day_rate) : null,
         store_name: storeName(form.store_id),
       };
       if (editing) {
@@ -358,6 +370,9 @@ export default function Employees() {
                   </Field>
                 </div>
                 <SalaryFields form={form} setForm={setForm} inputCls={inputCls} />
+                {stores.find((s) => s.id === form.store_id)?.daily_pay_mode && (
+                  <DailyPayFields form={form} setForm={setForm} inputCls={inputCls} />
+                )}
               </div>
               <div className="flex gap-3 pt-2">
                 <button type="button" onClick={() => setShowForm(false)} className="flex-1 py-2.5 rounded-xl border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_10%)] transition-colors">

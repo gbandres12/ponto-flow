@@ -6,6 +6,8 @@ import { effectiveSalary } from "@/lib/salaryCalc";
 import { fmtHoursHHmm } from "@/lib/hourFormat";
 import { computeEmployeeDays, periodRange } from "@/lib/hourBankCalc";
 import { zonedTodayStr } from "@/lib/timezone";
+import { computeDailyPay } from "@/lib/dailyPay";
+import DailyPaySection from "@/components/DailyPaySection";
 
 const fmtMoney = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
@@ -90,6 +92,8 @@ export default function Payroll() {
       id: emp.id, name: emp.full_name, role: emp.role, status: emp.status,
       store_name: store?.name || "—", eff, overtimeHours: extraMin / 60, overtimeValue,
       holidayHours: holidayMin / 60, transport, meal, total,
+      daily: store?.daily_pay_mode ? computeDailyPay(emp, res.days) : null,
+      pay_days: emp.pay_days,
     };
   }), [employees, punches, absences, vacations, dayAdjustments, holidays, stores, range]);
 
@@ -179,6 +183,8 @@ export default function Payroll() {
           </div>
         )}
       </div>
+
+      <DailyPaySection rows={activeRows.filter((r) => r.daily)} />
 
       <div>
         <h2 className="text-base font-display font-semibold mb-3">Detalhamento por funcionário</h2>
