@@ -2,13 +2,14 @@ import React, { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
+import { COMMON_TIMEZONES } from "@/lib/timezone";
 import { Building2, UserCog, Briefcase, Loader2, ArrowRight, Store as StoreIcon, CheckCircle2 } from "lucide-react";
 
 export default function Onboarding() {
   const { user, isLoadingAuth } = useAuth();
   const [accountType, setAccountType] = useState(null);
   const [stores, setStores] = useState(null);
-  const [form, setForm] = useState({ name: "", code: "", address: "", cnpj: "", manager_name: "" });
+  const [form, setForm] = useState({ name: "", code: "", address: "", cnpj: "", manager_name: "", timezone: "" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -51,6 +52,7 @@ export default function Onboarding() {
         name: form.name,
         address: form.address,
         cnpj: form.cnpj,
+        timezone: form.timezone,
         manager_name: form.manager_name || user.full_name || user.email,
       });
       // Busca o store_ids atual do servidor (evita sobrescrever com lista em cache/incompleta)
@@ -140,6 +142,12 @@ export default function Onboarding() {
           </Field>
           <Field label="CNPJ">
             <input value={form.cnpj} onChange={(e) => setForm({ ...form, cnpj: e.target.value })} className={inputCls} placeholder="00.000.000/0000-00" />
+          </Field>
+          <Field label="Fuso horário da loja">
+            <select value={form.timezone} onChange={(e) => setForm({ ...form, timezone: e.target.value })} className={inputCls}>
+              <option value="">Fuso padrão da operação</option>
+              {COMMON_TIMEZONES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+            </select>
           </Field>
           <Field label="Gerente responsável">
             <input value={form.manager_name} onChange={(e) => setForm({ ...form, manager_name: e.target.value })} className={inputCls} placeholder={user.full_name || user.email || ""} />
