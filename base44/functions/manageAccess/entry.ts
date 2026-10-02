@@ -1,5 +1,17 @@
 import { createClientFromRequest } from 'npm:@base44/sdk@0.8.40';
 
+// Mantém member_ids das lojas alinhado com store_ids do usuário (base do acesso às lojas).
+async function syncMembers(base44, userId, storeIds) {
+  const stores = await base44.asServiceRole.entities.Store.list('-created_date', 500);
+  for (const s of stores) {
+    const has = (s.member_ids || []).includes(userId);
+    const should = storeIds.includes(s.id);
+    if (has === should) continue;
+    const next = should ? [...(s.member_ids || []), userId] : (s.member_ids || []).filter((id) => id !== userId);
+    await base44.asServiceRole.entities.Store.update(s.id, { member_ids: next });
+  }
+}
+
 export default async function(req) {
   try {
     const base44 = createClientFromRequest(req);
@@ -59,6 +71,7 @@ export default async function(req) {
       }
       if (Object.keys(patch).length === 0) return Response.json({ error: 'Nada para atualizar' }, { status: 400 });
       await base44.asServiceRole.entities.User.update(target_id, patch);
+      if (patch.store_ids) await syncMembers(base44, target_id, patch.store_ids);
       return Response.json({ ok: true });
     }
 
@@ -77,6 +90,7 @@ export default async function(req) {
       const existing = target.store_ids || [];
       const nextIds = Array.from(new Set([...existing, ...addIds]));
       await base44.asServiceRole.entities.User.update(target.id, { store_ids: nextIds, account_type: target.account_type || 'employee' });
+      await syncMembers(base44, target.id, nextIds);
       return Response.json({ ok: true, user: { id: target.id, email: target.email, store_ids: nextIds } });
     }
 
@@ -89,6 +103,7 @@ export default async function(req) {
       if (!overlap) return Response.json({ error: 'Sem permissao sobre este usuario' }, { status: 403 });
       const nextIds = (target.store_ids || []).filter((id) => !myStoreIds.includes(id));
       await base44.asServiceRole.entities.User.update(target_id, { store_ids: nextIds });
+      await syncMembers(base44, target_id, nextIds);
       return Response.json({ ok: true });
     }
 
@@ -102,6 +117,16 @@ export default async function(req) {
         role: user.role,
         email: user.email,
       });
+    }
+
+    if (body.action === 'syncAll' && isAdmin) {
+      const users = await base44.asServiceRole.entities.User.list('-created_date', 500);
+      const stores = await base44.asServiceRole.entities.Store.list('-created_date', 500);
+      for (const s of stores) {
+        const ids = users.filter((u) => (u.store_ids || []).includes(s.id)).map((u) => u.id);
+        await base44.asServiceRole.entities.Store.update(s.id, { member_ids: ids });
+      }
+      return Response.json({ ok: true, stores: stores.length });
     }
 
     return Response.json({ error: 'Acao invalida' }, { status: 400 });
