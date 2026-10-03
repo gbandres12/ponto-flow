@@ -150,12 +150,14 @@ export function dayFactsForEmployee({ employee, store, punches, absences, vacati
     if (t === "entry" && (!entryIso || p.timestamp < entryIso)) entryIso = p.timestamp;
   });
 
-  const missing = ["entry", "lunch_out", "lunch_in", "exit"]
+  const required = employee.two_punch ? ["entry", "exit"] : ["entry", "lunch_out", "lunch_in", "exit"];
+  const missing = required
     .filter((t) => !types.has(t))
     .map((t) => MISSING_LABELS[t]);
 
   let lateMin = 0;
-  const expectedStart = !holiday && expectedMin > 0 && types.has("entry") ? firstShiftStart(store, dow) : null;
+  const shiftStart = employee.two_punch ? employee.shift_start || null : firstShiftStart(store, dow);
+  const expectedStart = !holiday && expectedMin > 0 && types.has("entry") ? shiftStart : null;
   if (expectedStart && entryIso) {
     const late = toMin(zonedTimeOf(entryIso, tz)) - toMin(expectedStart);
     if (late > 0) lateMin = late;

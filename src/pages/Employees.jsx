@@ -4,6 +4,7 @@ import { Users, Plus, X, Trash2, Pencil, Loader2, Building2, Search, FileText } 
 import { exportFrequencySheet } from "@/lib/timesheetExport";
 import SalaryFields from "@/components/SalaryFields";
 import DailyPayFields from "@/components/DailyPayFields";
+import ShiftModeFields from "@/components/ShiftModeFields";
 
 const emptyForm = {
   full_name: "",
@@ -112,6 +113,8 @@ export default function Employees() {
       special_day_rate: emp.special_day_rate ?? "",
       pay_days: emp.pay_days || "",
       status: emp.status || "active",
+      two_punch: !!emp.two_punch,
+      shift_start: emp.shift_start || "",
     });
     setShowForm(true);
   }
@@ -369,6 +372,7 @@ export default function Employees() {
                     </select>
                   </Field>
                 </div>
+                <ShiftModeFields form={form} setForm={setForm} inputCls={inputCls} />
                 <SalaryFields form={form} setForm={setForm} inputCls={inputCls} />
                 {stores.find((s) => s.id === form.store_id)?.daily_pay_mode && (
                   <DailyPayFields form={form} setForm={setForm} inputCls={inputCls} />

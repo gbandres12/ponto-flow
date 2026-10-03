@@ -114,7 +114,7 @@ export default function HourBank() {
           employee: emp, store, punches, absences, vacations, adjustments, holidays,
           start: range.start, end: range.end, today,
         });
-        const incomplete = incompletePunchDaysForEmployee(punches, emp.id, range.start, range.end);
+        const incomplete = incompletePunchDaysForEmployee(punches, emp.id, range.start, range.end, !!emp.two_punch);
         return { emp, store, ...res, incomplete };
       });
   }, [employees, punches, absences, vacations, adjustments, holidays, stores, range]);

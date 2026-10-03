@@ -363,7 +363,7 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
 }
 
 // Dias do período (para um funcionário) com conjunto de batidas incompleto.
-export function incompletePunchDaysForEmployee(punches, employeeId, start, end) {
+export function incompletePunchDaysForEmployee(punches, employeeId, start, end, twoPunch = false) {
   const byDate = {};
   punches.forEach((p) => {
     if (p.employee_id !== employeeId) return;
@@ -371,7 +371,7 @@ export function incompletePunchDaysForEmployee(punches, employeeId, start, end) 
     if (!d || d < start || d > end) return;
     (byDate[d] = byDate[d] || new Set()).add(p.punch_type);
   });
-  const required = ["entry", "lunch_out", "lunch_in", "exit"];
+  const required = twoPunch ? ["entry", "exit"] : ["entry", "lunch_out", "lunch_in", "exit"];
   let count = 0;
   Object.values(byDate).forEach((types) => {
     if (types.size === 0) return;

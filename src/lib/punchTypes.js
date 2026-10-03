@@ -26,16 +26,20 @@ export function isExit(t) {
 }
 
 // Proximo tipo esperado com base nas marcacoes do dia (ordenadas)
-export function nextPunchType(todayRecords) {
+// Turno único (two_punch): apenas entrada e saída.
+export const TWO_PUNCH_SEQUENCE = ["entry", "exit"];
+
+export function nextPunchType(todayRecords, twoPunch = false) {
+  const seq = twoPunch ? TWO_PUNCH_SEQUENCE : PUNCH_SEQUENCE;
   const types = [...todayRecords]
     .sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp))
     .map((r) => r.punch_type)
-    .filter((t) => PUNCH_SEQUENCE.includes(t));
+    .filter((t) => seq.includes(t));
   if (types.length === 0) return "entry";
   const last = types[types.length - 1];
-  const idx = PUNCH_SEQUENCE.indexOf(last);
-  if (idx === -1 || idx === PUNCH_SEQUENCE.length - 1) return "entry";
-  return PUNCH_SEQUENCE[idx + 1];
+  const idx = seq.indexOf(last);
+  if (idx === -1 || idx === seq.length - 1) return "entry";
+  return seq[idx + 1];
 }
 
 export const BTN_COLOR = {

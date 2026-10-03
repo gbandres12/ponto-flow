@@ -55,6 +55,10 @@
         "type": "string"
       },
       "description": "Usu\u00e1rios vinculados \u00e0 loja"
+    },
+    "qr_optional": {
+      "type": "boolean",
+      "description": "Permite bater ponto sem escanear o QR Code (loja escolhida na tela)"
     }
   },
   "required": [
