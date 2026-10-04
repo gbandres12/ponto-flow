@@ -8,6 +8,7 @@ import PunchCamera from "@/components/PunchCamera";
 import QrScanner from "@/components/QrScanner";
 import { nextPunchType, punchMeta, BTN_COLOR, CHIP_COLOR } from "@/lib/punchTypes";
 import { checkEpi } from "@/lib/epiCheck";
+import { isAfternoonDay } from "@/lib/afternoonShift";
 import { zonedClockStr, zonedDateLabel, zonedDateStr, resolveStoreTz, zonedTimeStr, zonedTodayStr, loadAppTimezone } from "@/lib/timezone";
 
 const STEPS = [
@@ -241,7 +242,14 @@ export default function PunchWizard() {
     setPhotoUrl(URL.createObjectURL(blob));
   }
 
-  const punchType = nextPunchType(todayRecords, !!selectedEmployee?.two_punch);
+  // Turno único fixo do funcionário, ou dia em que ele chegou só à tarde.
+  function twoPunchFor(emp, recs) {
+    if (!emp) return false;
+    if (emp.two_punch) return true;
+    const tz = tzOf(emp.store_id);
+    return isAfternoonDay(recs, storesMap[emp.store_id], zonedTodayStr(tz), tz);
+  }
+  const punchType = nextPunchType(todayRecords, twoPunchFor(selectedEmployee, todayRecords));
   const meta = punchMeta(punchType);
   const stepIdx = STEPS.findIndex((s) => s.key === step);
   const requireEpi = !!(selectedStore && storesMap[selectedStore.id]?.require_epi);
@@ -442,7 +450,7 @@ export default function PunchWizard() {
                     .filter((e) => (e.full_name || "").toLowerCase().includes(empSearch.toLowerCase().trim()))
                     .sort((a, b) => (a.full_name || "").localeCompare(b.full_name || "", "pt-BR"))
                     .map((e) => {
-                      const nxt = punchMeta(nextPunchType(empStatus[e.id] || [], !!e.two_punch));
+                      const nxt = punchMeta(nextPunchType(empStatus[e.id] || [], twoPunchFor(e, empStatus[e.id] || [])));
                       const NextIcon = nxt.icon;
                       return (
                         <button

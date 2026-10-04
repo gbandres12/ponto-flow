@@ -363,18 +363,21 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
 }
 
 // Dias do período (para um funcionário) com conjunto de batidas incompleto.
-export function incompletePunchDaysForEmployee(punches, employeeId, start, end, twoPunch = false) {
+// isTwoPunchDay(recs, dateStr): dia que exige só entrada e saída (ex.: chegou só à tarde).
+export function incompletePunchDaysForEmployee(punches, employeeId, start, end, twoPunch = false, isTwoPunchDay = null) {
   const byDate = {};
   punches.forEach((p) => {
     if (p.employee_id !== employeeId) return;
     const d = p.work_date || (p.timestamp || "").slice(0, 10);
     if (!d || d < start || d > end) return;
-    (byDate[d] = byDate[d] || new Set()).add(p.punch_type);
+    (byDate[d] = byDate[d] || []).push(p);
   });
-  const required = twoPunch ? ["entry", "exit"] : ["entry", "lunch_out", "lunch_in", "exit"];
   let count = 0;
-  Object.values(byDate).forEach((types) => {
+  Object.entries(byDate).forEach(([d, recs]) => {
+    const types = new Set(recs.map((r) => r.punch_type));
     if (types.size === 0) return;
+    const two = twoPunch || (isTwoPunchDay && isTwoPunchDay(recs, d));
+    const required = two ? ["entry", "exit"] : ["entry", "lunch_out", "lunch_in", "exit"];
     if (required.some((t) => !types.has(t))) count++;
   });
   return count;

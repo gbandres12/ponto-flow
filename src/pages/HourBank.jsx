@@ -10,6 +10,8 @@ import { computeEmployeeDays, periodRange, DAY_STATUS, incompletePunchDaysForEmp
 import { exportFrequencySheet } from "@/lib/timesheetExport";
 import { punchMeta, PUNCH_SEQUENCE } from "@/lib/punchTypes";
 import DayJustifyDialog from "@/components/DayJustifyDialog";
+import { isAfternoonDay } from "@/lib/afternoonShift";
+import { resolveStoreTz as tzForStore } from "@/lib/timezone";
 import PunchEditDialog from "@/components/PunchEditDialog";
 import PunchAddDialog from "@/components/PunchAddDialog";
 import { minToHHmm } from "@/lib/hourFormat";
@@ -114,7 +116,8 @@ export default function HourBank() {
           employee: emp, store, punches, absences, vacations, adjustments, holidays,
           start: range.start, end: range.end, today,
         });
-        const incomplete = incompletePunchDaysForEmployee(punches, emp.id, range.start, range.end, !!emp.two_punch);
+        const incomplete = incompletePunchDaysForEmployee(punches, emp.id, range.start, range.end, !!emp.two_punch,
+          (recs, d) => isAfternoonDay(recs, store, d, tzForStore(store)));
         return { emp, store, ...res, incomplete };
       });
   }, [employees, punches, absences, vacations, adjustments, holidays, stores, range]);

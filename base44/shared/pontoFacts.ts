@@ -92,6 +92,16 @@ export function firstShiftStart(store, dow) {
   return null;
 }
 
+// Fim da manhã e início da tarde da jornada do dia (null = loja sem almoço).
+function afternoonBounds(store, dow) {
+  const cfg = store && store.weekly_schedule && store.weekly_schedule[WEEK_DAYS[dow]];
+  const shifts = (cfg && cfg.workday && cfg.shifts) || [];
+  if (shifts.length >= 2) return { cutoff: shifts[0].end, start: shifts[1].start };
+  if (shifts[0] && shifts[0].break_start && shifts[0].break_end) return { cutoff: shifts[0].break_start, start: shifts[0].break_end };
+  if (cfg && shifts.length === 1) return null;
+  return { cutoff: "12:00", start: null };
+}
+
 // Feriado em vigor na data para a loja: lista geral + feriados da própria loja.
 export function findHoliday(holidays, dateStr, storeId) {
   return (holidays || []).find(
@@ -150,13 +160,18 @@ export function dayFactsForEmployee({ employee, store, punches, absences, vacati
     if (t === "entry" && (!entryIso || p.timestamp < entryIso)) entryIso = p.timestamp;
   });
 
-  const required = employee.two_punch ? ["entry", "exit"] : ["entry", "lunch_out", "lunch_in", "exit"];
+  // Chegou só à tarde: entrada depois do fim da manhã vira turno de tarde
+  // (só entrada e saída; atraso medido pelo início da tarde).
+  const bounds = afternoonBounds(store, dow);
+  const afternoon = !!(bounds && entryIso && toMin(zonedTimeOf(entryIso, tz)) >= toMin(bounds.cutoff));
+  const twoPunch = employee.two_punch || afternoon;
+  const required = twoPunch ? ["entry", "exit"] : ["entry", "lunch_out", "lunch_in", "exit"];
   const missing = required
     .filter((t) => !types.has(t))
     .map((t) => MISSING_LABELS[t]);
 
   let lateMin = 0;
-  const shiftStart = employee.two_punch ? employee.shift_start || null : firstShiftStart(store, dow);
+  const shiftStart = employee.two_punch ? employee.shift_start || null : afternoon ? bounds.start : firstShiftStart(store, dow);
   const expectedStart = !holiday && expectedMin > 0 && types.has("entry") ? shiftStart : null;
   if (expectedStart && entryIso) {
     const late = toMin(zonedTimeOf(entryIso, tz)) - toMin(expectedStart);
