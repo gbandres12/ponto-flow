@@ -21,7 +21,7 @@ export default function Settings() {
           Fuso horário oficial, feriados do ano, notificações Telegram e revisão de registros existentes.
         </p>
       </div>
-      <TimezoneSettings />
+      {user?.role === "admin" && <TimezoneSettings />}
       <HolidaySettings />
       <TelegramSettings />
       <TimezoneReview />

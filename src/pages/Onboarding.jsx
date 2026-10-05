@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
-import { COMMON_TIMEZONES } from "@/lib/timezone";
+import { COMMON_TIMEZONES, getAppTimezone } from "@/lib/timezone";
 import { Building2, UserCog, Briefcase, Loader2, ArrowRight, Store as StoreIcon, CheckCircle2 } from "lucide-react";
 
 export default function Onboarding() {
@@ -52,7 +52,7 @@ export default function Onboarding() {
         name: form.name,
         address: form.address,
         cnpj: form.cnpj,
-        timezone: form.timezone,
+        timezone: form.timezone || getAppTimezone(),
         manager_name: form.manager_name || user.full_name || user.email,
       });
       // Busca o store_ids atual do servidor (evita sobrescrever com lista em cache/incompleta)

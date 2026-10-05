@@ -148,6 +148,20 @@
           "created_by_id": "{{user.id}}"
         },
         {
+          "$and": [
+            {
+              "data.store_id": {
+                "$in": "{{user.data.store_ids}}"
+              }
+            },
+            {
+              "user_condition": {
+                "data.account_type": "manager"
+              }
+            }
+          ]
+        },
+        {
           "user_condition": {
             "role": "admin"
           }

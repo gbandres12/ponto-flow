@@ -156,7 +156,9 @@ export default function Employees() {
     try {
       await base44.entities.Employee.delete(emp.id);
       await load();
-    } catch {}
+    } catch (err) {
+      alert("Não foi possível excluir: " + (err?.message || "sem permissão para esta loja."));
+    }
   }
 
   function openExport(emp) {

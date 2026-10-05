@@ -3,7 +3,7 @@ import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import { Building2, Plus, X, Trash2, Loader2, FileText, MapPin, Clock, Pencil, Globe } from "lucide-react";
 import { Link } from "react-router-dom";
-import { COMMON_TIMEZONES } from "@/lib/timezone";
+import { COMMON_TIMEZONES, getAppTimezone } from "@/lib/timezone";
 import StoreQR from "@/components/StoreQR";
 import StoreEmployees from "@/components/StoreEmployees";
 
@@ -62,6 +62,7 @@ export default function Stores() {
       } else {
         const s = await base44.entities.Store.create({
           ...form,
+          timezone: form.timezone || getAppTimezone(),
           manager_name: form.manager_name || user?.full_name || "",
         });
         const fresh = await base44.auth.me();
@@ -74,7 +75,9 @@ export default function Stores() {
       setEditing(null);
       setShowForm(false);
       await load();
-    } catch {}
+    } catch (err) {
+      alert("Não foi possível salvar a loja: " + (err?.message || "sem permissão."));
+    }
     setSaving(false);
   }
 
