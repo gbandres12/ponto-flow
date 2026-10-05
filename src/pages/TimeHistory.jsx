@@ -388,7 +388,7 @@ export default function TimeHistory() {
         <PunchEditDialog
           record={editing}
           onClose={() => setEditing(null)}
-          onSaved={(upd) => setRecords((prev) => prev.map((r) => (r.id === upd.id ? upd : r)))}
+          onSaved={(upd) => upd?.id && setRecords((prev) => prev.map((r) => (r.id === upd.id ? upd : r)))}
         />
       )}
 

@@ -143,7 +143,7 @@ export default function HourBank() {
   }
 
   function onPunchChanged(rec) {
-    setPunches((prev) => {
+    if (rec?.id) setPunches((prev) => {
       const idx = prev.findIndex((p) => p.id === rec.id);
       if (idx >= 0) { const next = [...prev]; next[idx] = rec; return next; }
       return [...prev, rec];
