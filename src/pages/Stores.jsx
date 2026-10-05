@@ -7,7 +7,7 @@ import { COMMON_TIMEZONES } from "@/lib/timezone";
 import StoreQR from "@/components/StoreQR";
 import StoreEmployees from "@/components/StoreEmployees";
 
-const empty = { name: "", code: "", address: "", cnpj: "", activity: "", manager_name: "", daily_hours: 8, works_saturday: false, timezone: "", require_epi: false, daily_pay_mode: false };
+const empty = { name: "", code: "", address: "", cnpj: "", activity: "", manager_name: "", daily_hours: 8, works_saturday: false, timezone: "", require_epi: false, daily_pay_mode: false, qr_optional: false };
 
 export default function Stores() {
   const { user } = useAuth();
@@ -258,6 +258,13 @@ export default function Stores() {
                 className={`w-full px-3 py-2.5 rounded-xl text-sm font-medium text-left transition-colors min-h-[44px] ${form.daily_pay_mode ? "bg-amber-500/15 text-amber-300 border border-amber-500/30" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)]"}`}
               >
                 {form.daily_pay_mode ? "✓ Remuneração por diária (falta, segunda, dias especiais)" : "Remuneração por diária desligada"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, qr_optional: !form.qr_optional })}
+                className={`w-full px-3 py-2.5 rounded-xl text-sm font-medium text-left transition-colors min-h-[44px] ${form.qr_optional ? "bg-amber-500/15 text-amber-300 border border-amber-500/30" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)]"}`}
+              >
+                {form.qr_optional ? "✓ Ponto sem QR Code (escolhe a loja na tela)" : "QR Code obrigatório no ponto"}
               </button>
               <div className="flex gap-3 pt-2">
                 <button type="button" onClick={() => setShowForm(false)} className="flex-1 py-2.5 rounded-xl border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_10%)]">

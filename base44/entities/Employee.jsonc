@@ -75,6 +75,14 @@
         "terminated"
       ],
       "default": "active"
+    },
+    "two_punch": {
+      "type": "boolean",
+      "description": "Turno \u00fanico: bate apenas entrada e sa\u00edda (sem almo\u00e7o)"
+    },
+    "shift_start": {
+      "type": "string",
+      "description": "Hor\u00e1rio de in\u00edcio do turno \u00fanico (HH:mm), usado para atraso"
     }
   },
   "required": [

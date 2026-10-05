@@ -8,6 +8,7 @@ import PunchCamera from "@/components/PunchCamera";
 import QrScanner from "@/components/QrScanner";
 import { nextPunchType, punchMeta, BTN_COLOR, CHIP_COLOR } from "@/lib/punchTypes";
 import { checkEpi } from "@/lib/epiCheck";
+import { isAfternoonDay } from "@/lib/afternoonShift";
 import { zonedClockStr, zonedDateLabel, zonedDateStr, resolveStoreTz, zonedTimeStr, zonedTodayStr, loadAppTimezone } from "@/lib/timezone";
 
 const STEPS = [
@@ -111,16 +112,32 @@ export default function PunchWizard() {
     return resolveStoreTz(storesMap[storeId] || null);
   }
 
+  // Lojas que permitem ponto sem QR Code (escolhidas direto na tela).
+  const [noQrStores, setNoQrStores] = useState([]);
+  useEffect(() => {
+    base44.entities.Store.filter({ qr_optional: true }).then(setNoQrStores).catch(() => setNoQrStores([]));
+  }, []);
+
   async function handleQrScan(raw) {
+    let data;
     try {
-      const data = JSON.parse(raw);
-      if (data.v !== "vibepunch" || !data.sid) {
-        setScanError("QR Code inválido.");
-        return;
-      }
+      data = JSON.parse(raw);
+    } catch {
+      setScanError("QR Code não reconhecido.");
+      return;
+    }
+    if (data.v !== "vibepunch" || !data.sid) {
+      setScanError("QR Code inválido.");
+      return;
+    }
+    openStore(data.sid, data.sn);
+  }
+
+  async function openStore(sid, sn) {
+    try {
       // Usa os dados embutidos no QR (id + nome) para nao depender do RLS da loja.
-      const store = { id: data.sid, name: data.sn || "Loja" };
-      const full = await base44.entities.Store.get(data.sid).catch(() => null);
+      const store = { id: sid, name: sn || "Loja" };
+      const full = await base44.entities.Store.get(sid).catch(() => null);
       if (full) store.name = full.name;
       setSelectedStore(store);
       // Carrega os cadastros das lojas acessíveis para resolver o fuso de cada uma.
@@ -225,7 +242,14 @@ export default function PunchWizard() {
     setPhotoUrl(URL.createObjectURL(blob));
   }
 
-  const punchType = nextPunchType(todayRecords);
+  // Turno único fixo do funcionário, ou dia em que ele chegou só à tarde.
+  function twoPunchFor(emp, recs) {
+    if (!emp) return false;
+    if (emp.two_punch) return true;
+    const tz = tzOf(emp.store_id);
+    return isAfternoonDay(recs, storesMap[emp.store_id], zonedTodayStr(tz), tz);
+  }
+  const punchType = nextPunchType(todayRecords, twoPunchFor(selectedEmployee, todayRecords));
   const meta = punchMeta(punchType);
   const stepIdx = STEPS.findIndex((s) => s.key === step);
   const requireEpi = !!(selectedStore && storesMap[selectedStore.id]?.require_epi);
@@ -359,6 +383,16 @@ export default function PunchWizard() {
             ) : (
               <QrScanner onScan={handleQrScan} />
             )}
+            {!scanned && noQrStores.length > 0 && (
+              <div className="space-y-2 pt-1">
+                <div className="text-xs text-[hsl(0_0%_63.9%)]">Ou selecione a loja (sem QR Code):</div>
+                {noQrStores.map((s) => (
+                  <button key={s.id} onClick={() => openStore(s.id, s.name)} className="w-full flex items-center gap-3 rounded-xl border border-[hsl(0_0%_14.9%)] hover:border-indigo-500 hover:bg-indigo-500/5 px-4 py-3 min-h-[52px] text-left text-sm font-medium transition-all">
+                    <StoreIcon className="w-4 h-4 text-indigo-400 shrink-0" /> <span className="truncate">{s.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             {scanError && (
               <div className="flex items-center gap-1.5 text-xs text-rose-400"><AlertTriangle className="w-3.5 h-3.5" /> {scanError}</div>
             )}
@@ -416,7 +450,7 @@ export default function PunchWizard() {
                     .filter((e) => (e.full_name || "").toLowerCase().includes(empSearch.toLowerCase().trim()))
                     .sort((a, b) => (a.full_name || "").localeCompare(b.full_name || "", "pt-BR"))
                     .map((e) => {
-                      const nxt = punchMeta(nextPunchType(empStatus[e.id] || []));
+                      const nxt = punchMeta(nextPunchType(empStatus[e.id] || [], twoPunchFor(e, empStatus[e.id] || [])));
                       const NextIcon = nxt.icon;
                       return (
                         <button
