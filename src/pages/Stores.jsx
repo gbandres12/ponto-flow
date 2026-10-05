@@ -19,6 +19,9 @@ export default function Stores() {
   const [saving, setSaving] = useState(false);
   const [storeIds, setStoreIds] = useState([]);
   const [editing, setEditing] = useState(null);
+  // Só o admin ou quem cadastrou a loja trava/destrava e altera um fuso travado.
+  const canLockTz = user?.role === "admin" || !editing || editing.created_by_id === user?.id;
+  const tzBlocked = !canLockTz && !!editing?.timezone_locked;
 
   useEffect(() => {
     if (user?.data?.store_ids) setStoreIds(user.data.store_ids);
@@ -58,7 +61,9 @@ export default function Stores() {
     setSaving(true);
     try {
       if (editing) {
-        await base44.entities.Store.update(editing.id, { ...form });
+        const patch = { ...form };
+        if (!canLockTz) { delete patch.timezone_locked; if (editing.timezone_locked) delete patch.timezone; }
+        await base44.entities.Store.update(editing.id, patch);
       } else {
         const s = await base44.entities.Store.create({
           ...form,
@@ -215,7 +220,8 @@ export default function Stores() {
                 <select
                   value={form.timezone}
                   onChange={(e) => setForm({ ...form, timezone: e.target.value })}
-                  className={inputCls}
+                  disabled={tzBlocked}
+                  className={`${inputCls} disabled:opacity-60`}
                 >
                   <option value="">Fuso padrão da operação</option>
                   {COMMON_TIMEZONES.map((t) => (
@@ -223,8 +229,17 @@ export default function Stores() {
                   ))}
                 </select>
                 <span className="block text-[11px] text-[hsl(0_0%_45%)] mt-1">
-                  Só para lojas em fuso diferente do padrão. Ao alterar o fuso de uma loja com histórico, revise as datas em Configurações → Registros.
+                  {tzBlocked ? "Fuso travado pelo responsável da loja." : "Só para lojas em fuso diferente do padrão. Ao alterar o fuso de uma loja com histórico, revise as datas em Configurações → Registros."}
                 </span>
+                {canLockTz && (
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, timezone_locked: !form.timezone_locked })}
+                    className={`mt-2 w-full px-3 py-2.5 rounded-xl text-sm font-medium text-left transition-colors min-h-[44px] ${form.timezone_locked ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" : "bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)]"}`}
+                  >
+                    {form.timezone_locked ? "🔒 Fuso travado (outros gerentes não alteram)" : "Travar fuso desta loja"}
+                  </button>
+                )}
               </Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Horas/dia útil">
