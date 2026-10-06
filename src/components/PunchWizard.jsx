@@ -332,6 +332,11 @@ export default function PunchWizard() {
         <div className="text-sm text-[hsl(0_0%_63.9%)] mt-1.5">
           {zonedDateLabel(now, clockTz)}
         </div>
+        {!selectedStore && (
+          <div className="text-[11px] text-[hsl(0_0%_45%)] mt-1">
+            Fuso da operação — ao escanear o QR Code (ou escolher a loja), o relógio passa para o fuso da loja.
+          </div>
+        )}
         {/* GPS pill */}
         <div className="inline-flex items-center gap-1.5 mt-3 px-3 py-1 rounded-full bg-[hsl(0_0%_14.9%)] text-xs">
           {locLoading ? (
