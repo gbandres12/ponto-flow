@@ -377,7 +377,9 @@ export function incompletePunchDaysForEmployee(punches, employeeId, start, end, 
     const types = new Set(recs.map((r) => r.punch_type));
     if (types.size === 0) return;
     const two = twoPunch || (isTwoPunchDay && isTwoPunchDay(recs, d));
-    const required = two ? ["entry", "exit"] : ["entry", "lunch_out", "lunch_in", "exit"];
+    // Dia sem nenhuma marcação de almoço: jornada contínua — basta entrada e saída.
+    const noLunch = !types.has("lunch_out") && !types.has("lunch_in");
+    const required = (two || noLunch) ? ["entry", "exit"] : ["entry", "lunch_out", "lunch_in", "exit"];
     if (required.some((t) => !types.has(t))) count++;
   });
   return count;
