@@ -369,6 +369,16 @@ export default function PunchWizard() {
             <div className="flex items-center gap-2 text-white font-medium">
               <QrCode className="w-4 h-4 text-indigo-400" /> Leitura do QR Code da loja
             </div>
+            {!scanned && noQrStores.length > 0 && (
+              <div className="space-y-2">
+                <div className="text-xs text-[hsl(0_0%_63.9%)]">Pular o QR Code — selecione a loja:</div>
+                {noQrStores.map((s) => (
+                  <button key={s.id} onClick={() => openStore(s.id, s.name)} className="w-full flex items-center gap-3 rounded-xl border border-[hsl(0_0%_14.9%)] hover:border-indigo-500 hover:bg-indigo-500/5 px-4 py-3 min-h-[52px] text-left text-sm font-medium transition-all">
+                    <StoreIcon className="w-4 h-4 text-indigo-400 shrink-0" /> <span className="truncate">{s.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             {scanned && selectedStore ? (
               <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-emerald-500/15 flex items-center justify-center"><CheckCircle2 className="w-5 h-5 text-emerald-400" /></div>
@@ -382,16 +392,6 @@ export default function PunchWizard() {
               </div>
             ) : (
               <QrScanner onScan={handleQrScan} />
-            )}
-            {!scanned && noQrStores.length > 0 && (
-              <div className="space-y-2 pt-1">
-                <div className="text-xs text-[hsl(0_0%_63.9%)]">Ou selecione a loja (sem QR Code):</div>
-                {noQrStores.map((s) => (
-                  <button key={s.id} onClick={() => openStore(s.id, s.name)} className="w-full flex items-center gap-3 rounded-xl border border-[hsl(0_0%_14.9%)] hover:border-indigo-500 hover:bg-indigo-500/5 px-4 py-3 min-h-[52px] text-left text-sm font-medium transition-all">
-                    <StoreIcon className="w-4 h-4 text-indigo-400 shrink-0" /> <span className="truncate">{s.name}</span>
-                  </button>
-                ))}
-              </div>
             )}
             {scanError && (
               <div className="flex items-center gap-1.5 text-xs text-rose-400"><AlertTriangle className="w-3.5 h-3.5" /> {scanError}</div>
