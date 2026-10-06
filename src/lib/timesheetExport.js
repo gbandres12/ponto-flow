@@ -83,8 +83,28 @@ export function overtimeMinutes(dp, store, dow) {
 export function workedMinutes(dp) {
   const e1 = dp.entry, s1 = dp.lunch_out, e2 = dp.lunch_in, s2 = dp.exit;
   if (e1 && s1 && e2 && s2) return ((s1 - e1) + (s2 - e2)) / 60000;
+  // Saiu no almoço e não voltou à tarde: a manhã conta como trabalhada.
+  if (e1 && s1 && !e2 && !s2) return (s1 - e1) / 60000;
   if (e1 && s2 && !s1 && !e2) return (s2 - e1) / 60000;
   return 0;
+}
+
+// "Saiu pela manhã e não voltou à tarde": há marcações, nenhuma delas depois do
+// almoço (13:00) e ficou faltando jornada. Retorna os minutos faltantes da tarde.
+export function afternoonMissMinutes(dp, store, dow, tz) {
+  const expectedMin = Math.round(expectedHoursForDay(store, dow) * 60);
+  if (!expectedMin) return 0;
+  // Com volta do almoço registrada, a tarde teve movimento — não é falta da tarde.
+  if (dp.lunch_in) return 0;
+  const times = [dp.entry, dp.lunch_out, dp.exit].filter(Boolean);
+  if (!times.length) return 0;
+  const toMin = (d) => {
+    const [h, m] = zonedTimeStr(d, tz).split(":").map(Number);
+    return (h || 0) * 60 + (m || 0);
+  };
+  if (Math.max(...times.map(toMin)) > 13 * 60) return 0;
+  const missing = Math.round(expectedMin - (workedMinutes(dp) || 0));
+  return missing > 0 ? missing : 0;
 }
 
 // Saldo diário com sinal (banco de horas): minutos trabalhados - jornada esperada.
@@ -93,6 +113,8 @@ export function dailyBalanceMinutes(dp, store, dow) {
   const e1 = dp.entry, s1 = dp.lunch_out, e2 = dp.lunch_in, s2 = dp.exit;
   const expectedMin = expectedHoursForDay(store, dow) * 60;
   if (e1 && s1 && e2 && s2) return ((s1 - e1) + (s2 - e2)) / 60000 - expectedMin;
+  // Saiu no almoço e não voltou à tarde: saldo = manhã trabalhada - jornada.
+  if (e1 && s1 && !e2 && !s2) return (s1 - e1) / 60000 - expectedMin;
   if (e1 && s2 && !s1 && !e2) return (s2 - e1) / 60000 - expectedMin;
   return null;
 }
@@ -211,6 +233,7 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
   const bottomY = headerBottom + dayCount * rowH2;
 
   let totalWorkedMin = 0;
+  let faltaTardeMin = 0;
   for (let i = 0; i < dayCount; i++) {
     const dstr = dateList[i];
     const dow = dowOfDateStr(dstr);
@@ -227,6 +250,9 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
     // Horas em feriado não entram nas horas normais — são pagas à parte.
     if ((!st || st.closed) && !st?.isHoliday) totalWorkedMin += workedMinutes(dp) || 0;
     const balance = dailyBalanceMinutes(dp, store, dow);
+    // Saiu de manhã e não voltou à tarde: falta do turno da tarde, com as horas devendo.
+    const missTarde = st && st.closed !== false && !st?.isHoliday ? afternoonMissMinutes(dp, store, dow, tz) : 0;
+    if (missTarde > 0) faltaTardeMin += missTarde;
     const vals = {
       dia: String(parseInt(dstr.slice(8), 10)),
       e1: dp.entry ? fmtTime(dp.entry, tz) : "",
@@ -241,6 +267,7 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
         let text = st ? emptyDayLabel(st) : "";
         if (!text && st?.isHoliday) text = st.note ? `Feriado — ${st.note}` : "Feriado";
         if (!text && st && st.closed === false) text = "Em andamento";
+        if (!text && missTarde > 0) text = `Falta no turno da tarde (${fmtDuration(missTarde)})`;
         if (!text && isSunday) text = "Domingo";
         if (text) {
           doc.setFont("helvetica", "normal");
@@ -274,6 +301,7 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
   const footParts = [`a pagar (líquido): ${extraPayStr}`, `trabalhadas: ${fmtDuration(overtimeWorkedMin) || "00:00"}`];
   if (weeklyCompensationMin > 0) footParts.push(`comp. semana: ${fmtDuration(weeklyCompensationMin)}`);
   if (folgaDebitMin > 0) footParts.push(`comp. folga: ${fmtDuration(folgaDebitMin)}`);
+  if (faltaTardeMin > 0) footParts.push(`falta turno tarde: ${fmtDuration(-faltaTardeMin)}`);
   doc.text(`Horas extras — ${footParts.join("  ·  ")}`, m + cw * 0.5, bottomY + 5);
   if (holidayWorkedMin > 0) {
     doc.text(`Horas em feriado (a pagar à parte): ${fmtDuration(holidayWorkedMin)}`, m + cw * 0.5, bottomY + 10);
@@ -326,6 +354,9 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
   }
   if (folgaDebitMin > 0) {
     sumRows.push(["Compensadas por folga", `-${fmtDuration(folgaDebitMin) || "00:00"}`]);
+  }
+  if (faltaTardeMin > 0) {
+    sumRows.push(["Faltas — turno da tarde", `-${fmtDuration(faltaTardeMin) || "00:00"}`]);
   }
   if (holidayWorkedMin > 0) {
     sumRows.push(["Horas em feriado (a pagar à parte)", fmtDuration(holidayWorkedMin) || "00:00"]);

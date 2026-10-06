@@ -151,6 +151,9 @@ export function dayWorkedMinutes(recs) {
     mins = (lunchOut - entry) / 60000 + (exit - lunchIn) / 60000;
   } else if (entry && lunchOut && lunchIn) {
     mins = (lunchOut - entry) / 60000 + Math.max(0, ((exit || now) - lunchIn) / 60000);
+  } else if (entry && lunchOut) {
+    // Saiu no almoço e não voltou à tarde: só a parte da manhã conta como trabalhada.
+    mins = (lunchOut - entry) / 60000;
   } else if (entry && exit) {
     mins = (exit - entry) / 60000;
   } else if (entry) {
