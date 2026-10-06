@@ -315,8 +315,9 @@ export default function PunchWizard() {
     backToQr();
   }
 
-  // Relógio do quiosque: no fuso da loja escaneada (senão, o padrão da operação).
-  const clockTz = selectedStore ? tzOf(selectedStore.id) : undefined;
+  // Relógio do quiosque: no fuso da loja escaneada; antes disso, o do aparelho
+  // (a região onde ele está) para não confundir com outra hora.
+  const clockTz = selectedStore ? tzOf(selectedStore.id) : Intl.DateTimeFormat().resolvedOptions().timeZone;
   const fmt = (d) => zonedClockStr(d, clockTz);
 
   return (
@@ -334,7 +335,7 @@ export default function PunchWizard() {
         </div>
         {!selectedStore && (
           <div className="text-[11px] text-[hsl(0_0%_45%)] mt-1">
-            Fuso da operação — ao escanear o QR Code (ou escolher a loja), o relógio passa para o fuso da loja.
+            Hora do aparelho — ao escanear o QR Code (ou escolher a loja), o relógio passa para o fuso da loja.
           </div>
         )}
         {/* GPS pill */}
