@@ -288,6 +288,9 @@ export default function PunchWizard() {
       });
       setResult({ success: true, punchType, epiMissing: epi.epi_missing || [] });
       setTodayRecords((prev) => [...prev, { punch_type: punchType, timestamp: ts }]);
+      // Atualiza também o selo da lista de funcionários, para quem voltar à
+      // etapa anterior ver de imediato que a marcação foi registrada.
+      setEmpStatus((prev) => ({ ...prev, [selectedEmployee.id]: [...(prev[selectedEmployee.id] || []), { punch_type: punchType, timestamp: ts }] }));
     } catch {
       setResult({ error: "Falha ao registrar ponto. Tente novamente." });
     }
@@ -511,6 +514,26 @@ export default function PunchWizard() {
                   <input type="checkbox" checked={bootsOk} onChange={(e) => setBootsOk(e.target.checked)} className="w-5 h-5 accent-amber-500" />
                   <span className="text-sm">Declaro que estou usando bota de segurança</span>
                 </label>
+              </div>
+            )}
+            {/* Marcações já registradas hoje — o funcionário confirma de cara
+                o que já foi batido, sem depender só do aviso momentâneo. */}
+            {!loadingToday && (
+              <div className="rounded-xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_5%)] p-3 space-y-1.5">
+                <div className="text-[11px] font-medium text-[hsl(0_0%_63.9%)] uppercase tracking-wide">Marcações de hoje</div>
+                {todayRecords.length === 0 ? (
+                  <div className="text-xs text-[hsl(0_0%_45%)]">Nenhuma marcação registrada ainda hoje.</div>
+                ) : (
+                  [...todayRecords]
+                    .sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp))
+                    .map((r, i) => (
+                      <div key={i} className="flex items-center gap-2 text-sm">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <span className="flex-1">{punchMeta(r.punch_type).label}</span>
+                        <span className="tabular-nums text-[hsl(0_0%_80%)]">{zonedTimeStr(r.timestamp, tzOf(selectedStore.id))}</span>
+                      </div>
+                    ))
+                )}
               </div>
             )}
             <PunchCamera onCapture={onCapture} capturedUrl={photoUrl} />
