@@ -152,10 +152,14 @@ export default function PunchWizard() {
       setStep("employee");
       setLoadingEmps(true);
       try {
-        // Carrega todos os funcionarios acessiveis pelo quiosque (RLS limita
-        // ao store_ids do usuario). Assim um funcionario do grupo pode bater
-        // ponto em qualquer loja do grupo, nao apenas na sua loja de origem.
-        const emps = await base44.entities.Employee.filter({ status: "active" });
+        // Carrega os funcionarios acessiveis pelo quiosque (RLS limita ao
+        // store_ids do usuario), mas limita a lista ao efetivo da loja
+        // escaneada — funcionarios de outras lojas nao devem aparecer nem
+        // registrar ponto nesta unidade. Gerentes seguem visiveis em todas.
+        const allActive = await base44.entities.Employee.filter({ status: "active" });
+        const emps = allActive.filter(
+          (e) => e.store_id === sid || (e.role || "").toLowerCase().includes("gerente")
+        );
         setEmployees(emps);
         // Carrega as marcações de hoje para mostrar o próximo passo de cada
         // funcionário — "hoje" no fuso da loja de cada um, que pode diferir
