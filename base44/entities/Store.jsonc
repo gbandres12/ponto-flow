@@ -63,6 +63,14 @@
     "qr_optional": {
       "type": "boolean",
       "description": "Permite bater ponto sem escanear o QR Code (loja escolhida na tela)"
+    },
+    "night_shift_enabled": {
+      "type": "boolean",
+      "description": "Turno noturno: jornada com sa\u00edda ap\u00f3s a meia-noite \u2014 batidas da madrugada pertencem ao dia anterior"
+    },
+    "night_shift_rate": {
+      "type": "number",
+      "description": "Valor especial por hora extra do turno noturno (vazio = a definir)"
     }
   },
   "required": [

@@ -4,6 +4,7 @@ import { Loader2, X, Save, AlertTriangle } from "lucide-react";
 import { punchMeta, PUNCH_SEQUENCE } from "@/lib/punchTypes";
 import ReasonPicker from "@/components/ReasonPicker";
 import { isoFromZonedInput, resolveStoreTz, zonedDateStr } from "@/lib/timezone";
+import { punchWorkDate } from "@/lib/nightShift";
 
 export default function PunchAddDialog({ employee, store, date, punchType, onClose, onSaved }) {
   const [type, setType] = useState(punchType || "entry");
@@ -32,7 +33,8 @@ export default function PunchAddDialog({ employee, store, date, punchType, onClo
         store_name: employee.store_name || store?.name || "—",
         punch_type: type,
         timestamp: iso,
-        work_date: zonedDateStr(iso, tz),
+        // Turno noturno: marcação de madrugada pertence à jornada anterior.
+        work_date: punchWorkDate(iso, store, tz),
         edit_reason_key: reasonKey,
         edit_reason: reasonText.trim(),
       });

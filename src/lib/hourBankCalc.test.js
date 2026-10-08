@@ -7,6 +7,7 @@ import {
   computeEmployeeDays,
 } from "@/lib/hourBankCalc";
 import { minToHHmm, parseHHmm, decimalToMin, fmtHoursHHmm } from "@/lib/hourFormat";
+import { punchWorkDate } from "@/lib/nightShift";
 
 function assert(name, actual, expected) {
   const ok = JSON.stringify(actual) === JSON.stringify(expected);
@@ -180,6 +181,41 @@ function runAllTests() {
   results.push(assert("Trabalho no feriado => 450 min à parte", resW.holidayWorkedMin, 450));
   results.push(assert("Trabalho no feriado não entra no saldo do banco", resW.balanceMin, 0));
   results.push(assert("Trabalho no feriado não entra nas extras comuns", resW.overtimeWorkedMin, 0));
+
+  // 12a. Turno noturno: saída de madrugada pertence à jornada de sexta e o
+  // excedente é separado como extra noturno.
+  const storeNight = {
+    night_shift_enabled: true,
+    weekly_schedule: {
+      sunday: { workday: false, expected_hours: 0 },
+      monday: { workday: true, expected_hours: 7.5 },
+      tuesday: { workday: true, expected_hours: 7.5 },
+      wednesday: { workday: true, expected_hours: 7.5 },
+      thursday: { workday: true, expected_hours: 7.5 },
+      friday: { workday: true, shifts: [{ start: "08:30", end: "17:00", break_start: "12:00", break_end: "13:00" }, { start: "22:00", end: "01:00" }] },
+      saturday: { workday: false, expected_hours: 0 },
+    },
+  };
+  const resNight = computeEmployeeDays({
+    employee: { id: "e1" }, store: storeNight,
+    punches: [
+      mkPunch("entry", "2026-08-21", "08:30"),
+      mkPunch("lunch_out", "2026-08-21", "12:00"),
+      mkPunch("lunch_in", "2026-08-21", "13:00"),
+      mkPunch("exit", "2026-08-21", "17:00"),
+      mkPunch("entry", "2026-08-21", "22:00"),
+      { punch_type: "exit", timestamp: "2026-08-22T01:30:00.000Z", work_date: "2026-08-21", employee_id: "e1" },
+    ],
+    absences: [], vacations: [], adjustments: [],
+    holidays: [], start: "2026-08-21", end: "2026-08-21", today: new Date("2026-08-23T23:59:00Z"),
+  });
+  results.push(assert("Turno noturno: jornada inteira em um bloco (690 min)", resNight.days[0].workedMin, 690));
+  results.push(assert("Turno noturno: excedente separado como extra noturno (30 min)", resNight.nightOvertimeMin, 30));
+
+  // 12b. punchWorkDate: madrugada volta para o dia anterior; dia normal não.
+  results.push(assert("punchWorkDate 01:30 => dia anterior", punchWorkDate("2026-08-22T01:30:00.000Z", storeNight, "UTC"), "2026-08-21"));
+  results.push(assert("punchWorkDate 09:00 => mesmo dia", punchWorkDate("2026-08-22T09:00:00.000Z", storeNight, "UTC"), "2026-08-22"));
+  results.push(assert("punchWorkDate sem turno noturno => mesmo dia", punchWorkDate("2026-08-22T01:30:00.000Z", store8h(), "UTC"), "2026-08-22"));
 
   // 12. Feriado recorrente casa pelo dia/mês em qualquer ano.
   const resR = computeEmployeeDays({

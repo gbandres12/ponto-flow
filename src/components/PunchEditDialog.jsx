@@ -4,6 +4,7 @@ import { Loader2, X, Save, AlertTriangle } from "lucide-react";
 import { punchMeta } from "@/lib/punchTypes";
 import ReasonPicker from "@/components/ReasonPicker";
 import { zonedInputFromISO, isoFromZonedInput, zonedDateStr } from "@/lib/timezone";
+import { punchWorkDate } from "@/lib/nightShift";
 
 // Exibe o instante no fuso da loja do funcionário — não no fuso do navegador do gestor.
 function toZonedInput(iso, tz) {
@@ -11,7 +12,7 @@ function toZonedInput(iso, tz) {
   return zonedInputFromISO(iso, tz);
 }
 
-export default function PunchEditDialog({ record, tz, onClose, onSaved }) {
+export default function PunchEditDialog({ record, tz, store, onClose, onSaved }) {
   const [value, setValue] = useState(toZonedInput(record?.timestamp, tz));
   const [reasonKey, setReasonKey] = useState("");
   const [reasonText, setReasonText] = useState("");
@@ -32,11 +33,12 @@ export default function PunchEditDialog({ record, tz, onClose, onSaved }) {
       if (!iso) { setError("Data e hora inválidas."); setSaving(false); return; }
       const updated = await base44.entities.PunchRecord.update(record.id, {
         timestamp: iso,
-        work_date: zonedDateStr(iso, tz),
+        // Turno noturno: marcação de madrugada pertence à jornada anterior.
+        work_date: punchWorkDate(iso, store, tz),
         edit_reason_key: reasonKey,
         edit_reason: reasonText.trim(),
       });
-      onSaved && onSaved(updated || { ...record, timestamp: iso, work_date: zonedDateStr(iso, tz) });
+      onSaved && onSaved(updated || { ...record, timestamp: iso, work_date: punchWorkDate(iso, store, tz) });
       onClose && onClose();
     } catch {
       setError("Não foi possível salvar. Verifique suas permissões.");

@@ -6,6 +6,7 @@ import { effectiveSalary } from "@/lib/salaryCalc";
 import { fmtHoursHHmm } from "@/lib/hourFormat";
 import { computeEmployeeDays, periodRange } from "@/lib/hourBankCalc";
 import { zonedTodayStr } from "@/lib/timezone";
+import { nightShiftRate } from "@/lib/nightShift";
 import { computeDailyPay } from "@/lib/dailyPay";
 import DailyPaySection from "@/components/DailyPaySection";
 
@@ -84,13 +85,21 @@ export default function Payroll() {
     const holidayMin = res.holidayWorkedMin;
     const eff = effectiveSalary(emp.base_salary, emp.additional_percent);
     const overtimeRate = Number(emp.overtime_rate) || 0;
-    const overtimeValue = (extraMin / 60) * overtimeRate;
+    // Extras do turno noturno (lojas com o recurso ativo, ex.: Borré Beach)
+    // são pagos com a taxa especial da loja; enquanto a taxa não for definida,
+    // as horas aparecem como pendentes (não entram no custo).
+    const nightMin = res.nightOvertimeMin || 0;
+    const commonMin = Math.max(0, extraMin - nightMin);
+    const nightRate = nightShiftRate(store);
+    const nightValue = nightRate ? (nightMin / 60) * nightRate : 0;
+    const overtimeValue = (commonMin / 60) * overtimeRate + nightValue;
     const transport = Number(emp.transport_allowance) || 0;
     const meal = Number(emp.meal_allowance) || 0;
     const total = eff + overtimeValue + transport + meal;
     return {
       id: emp.id, name: emp.full_name, role: emp.role, status: emp.status,
       store_name: store?.name || "—", eff, overtimeHours: extraMin / 60, overtimeValue,
+      nightHours: nightMin / 60, nightPending: nightMin > 0 && !nightRate,
       holidayHours: holidayMin / 60, transport, meal, total,
       daily: store?.daily_pay_mode ? computeDailyPay(emp, res.days) : null,
       pay_days: emp.pay_days,
@@ -196,6 +205,7 @@ export default function Payroll() {
                 <th className="p-3 font-medium">Loja</th>
                 <th className="p-3 font-medium text-right">Salário efetivo</th>
                 <th className="p-3 font-medium text-right">Horas extras</th>
+                <th className="p-3 font-medium text-right">Turno noturno</th>
                 <th className="p-3 font-medium text-right">Feriado (à parte)</th>
                 <th className="p-3 font-medium text-right">Benefícios</th>
                 <th className="p-3 font-medium text-right">Custo total</th>
@@ -214,6 +224,14 @@ export default function Payroll() {
                     <div className="text-amber-400">{fmtMoney(r.overtimeValue)}</div>
                     <div className="text-[11px] text-[hsl(0_0%_45%)]">{fmtHoursHHmm(r.overtimeHours)}</div>
                   </td>
+                  <td className="p-3 text-right tabular-nums">
+                    {r.nightHours > 0 ? (
+                      <>
+                        <div className="text-indigo-300">{fmtHoursHHmm(r.nightHours)}</div>
+                        {r.nightPending && <div className="text-[11px] text-amber-400">taxa a definir</div>}
+                      </>
+                    ) : "—"}
+                  </td>
                   <td className="p-3 text-right tabular-nums text-violet-400">{r.holidayHours > 0 ? fmtHoursHHmm(r.holidayHours) : "—"}</td>
                   <td className="p-3 text-right tabular-nums">{fmtMoney(r.transport + r.meal)}</td>
                   <td className="p-3 text-right tabular-nums font-medium">{fmtMoney(r.total)}</td>
@@ -222,7 +240,7 @@ export default function Payroll() {
             </tbody>
             <tfoot>
               <tr className="border-t border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_5%)]">
-                <td className="p-3 font-semibold" colSpan={6}>Total da folha</td>
+                <td className="p-3 font-semibold" colSpan={7}>Total da folha</td>
                 <td className="p-3 text-right tabular-nums font-display font-semibold">{fmtMoney(totalPayroll)}</td>
               </tr>
             </tfoot>

@@ -4,6 +4,7 @@ import { punchMeta } from "@/lib/punchTypes";
 import { epiDayLabel } from "@/lib/epiCheck";
 import { reasonDisplay } from "@/lib/adjustmentReasons";
 import { zonedTimeStr, zonedToISO, addDaysStr, dowOfDateStr, resolveStoreTz } from "@/lib/timezone";
+import { nightShiftRate } from "@/lib/nightShift";
 
 // Hora exibida no fuso da loja do funcionário (fuso próprio ou padrão da operação).
 function fmtTime(ts, tz) {
@@ -161,7 +162,7 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
   // trabalhado/ajustado contam horas, falta debita jornada, férias/atestado/folga são excluídos.
   const periodStart = start;
   const periodEnd = end;
-  const { balance: periodBalance, balanceMin: periodBalanceMin, days: periodDays, holidayWorkedMin, overtimeWorkedMin, weeklyCompensationMin, folgaDebitMin, overtimePayableMin } = computeEmployeeDays({
+  const { balance: periodBalance, balanceMin: periodBalanceMin, days: periodDays, holidayWorkedMin, overtimeWorkedMin, weeklyCompensationMin, folgaDebitMin, overtimePayableMin, nightOvertimeMin } = computeEmployeeDays({
     employee, store, punches, absences: absences || [], vacations: vacations || [], adjustments,
     holidays: holidays || [], start: periodStart, end: periodEnd, today: new Date(),
   });
@@ -170,6 +171,9 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
   // Saldo exibido em HH:mm (minutos inteiros) — evita o arredondamento decimal que
   // fazia -5h39 aparecer como "-5.7h" no rodapé do extrato.
   const saldoStr = fmtDuration(periodBalanceMin) || "00:00";
+  // Extras do turno noturno (loja com o recurso ativo) — taxa especial opcional.
+  const nightMin = nightOvertimeMin || 0;
+  const nightRate = nightShiftRate(store);
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(13);
@@ -301,6 +305,7 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
   const footParts = [`a pagar (líquido): ${extraPayStr}`, `trabalhadas: ${fmtDuration(overtimeWorkedMin) || "00:00"}`];
   if (weeklyCompensationMin > 0) footParts.push(`comp. semana: ${fmtDuration(weeklyCompensationMin)}`);
   if (folgaDebitMin > 0) footParts.push(`comp. folga: ${fmtDuration(folgaDebitMin)}`);
+  if (nightMin > 0) footParts.push(`turno noturno: ${fmtDuration(nightMin)}${nightRate ? "" : " (taxa a definir)"}`);
   if (faltaTardeMin > 0) footParts.push(`falta turno tarde: ${fmtDuration(-faltaTardeMin)}`);
   doc.text(`Horas extras — ${footParts.join("  ·  ")}`, m + cw * 0.5, bottomY + 5);
   if (holidayWorkedMin > 0) {
@@ -336,7 +341,11 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
   const normalHours = normalMin / 60;
   const payableHours = overtimePayableMin / 60;
   const normalValue = normalHours * hourly;
-  const extraValue = payableHours * overtime;
+  // Extras comuns pagos na taxa padrão; o bloco do turno noturno, na taxa
+  // especial da loja. Taxa não definida: horas listadas como pendentes.
+  const commonPayableMin = Math.max(0, overtimePayableMin - nightMin);
+  const nightValue = nightRate ? (nightMin / 60) * nightRate : 0;
+  const extraValue = (commonPayableMin / 60) * overtime + nightValue;
   const transport = Number(employee?.transport_allowance) || 0;
   const meal = Number(employee?.meal_allowance) || 0;
   const totalGross = effSalary + extraValue + transport + meal;
@@ -363,6 +372,14 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
   }
   sumRows.push(
     ["Horas extras a pagar (líquido)", `${fmtDuration(overtimePayableMin) || "00:00"} (${payableHours.toFixed(2)}h)`],
+  );
+  if (nightMin > 0) {
+    sumRows.push([
+      "Extras turno noturno",
+      `${fmtDuration(nightMin) || "00:00"} (${(nightMin / 60).toFixed(2)}h)${nightRate ? ` — ${fmtMoney(nightValue)}` : " — taxa a definir"}`,
+    ]);
+  }
+  sumRows.push(
     ["Valor de horas extras", fmtMoney(extraValue)],
     ["Saldo de horas (banco)", saldoStr],
     ["Vale-transporte", fmtMoney(transport)],
@@ -389,7 +406,9 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
-  doc.text("Cálculo automático: hora normal = salário efetivo ÷ 220h · hora extra = hora normal × 1,5", m, H - 6);
+  let calcNote = "Cálculo automático: hora normal = salário efetivo ÷ 220h · hora extra = hora normal × 1,5";
+  if (nightMin > 0 && nightRate) calcNote += ` · turno noturno: R$ ${nightRate.toFixed(2)}/h`;
+  doc.text(calcNote, m, H - 6);
 
   // ---- Seção de alterações no rodapé do extrato (ajustes de dia + edições de marcação) ----
   const DAY_ADJ_KIND_LABEL = {

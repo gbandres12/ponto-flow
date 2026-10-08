@@ -343,6 +343,7 @@ export default function HourBank() {
           <PunchEditDialog
             record={editingPunch}
             tz={selTz}
+            store={selected.store}
             onClose={() => setEditingPunch(null)}
             onSaved={onPunchChanged}
           />

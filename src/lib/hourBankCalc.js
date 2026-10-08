@@ -1,4 +1,5 @@
 import { kindLabel } from "@/lib/leaveKinds";
+import { isNightShiftDay } from "@/lib/nightShift";
 import { addDaysStr, dowOfDateStr, lastDayOfMonthStr, resolveStoreTz, zonedDateStr, zonedTodayStr } from "@/lib/timezone";
 
 // Cálculo do banco de horas por funcionário.
@@ -357,10 +358,21 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
     .reduce((s, d) => s + d.expectedMin, 0);
   const overtimePayableMin = Math.max(0, overtimeAfterCompMin - folgaDebitMin);
 
+  // Extras do TURNO NOTURNO: excedente dos dias cujo turno cruza a meia-noite
+  // (ex.: sexta 22:00 → sábado 01:00 na Borré Beach). Pagos à parte, com a
+  // taxa especial da loja; separados das horas extras comuns.
+  const nightOvertimeMin = days
+    .filter((d) =>
+      d.rawBalanceMin > 0 && d.closed &&
+      (d.status === DAY_STATUS.trabalhado || d.status === DAY_STATUS.ajustado) &&
+      isNightShiftDay(store, d.weekday)
+    )
+    .reduce((s, d) => s + d.rawBalanceMin, 0);
+
   return {
     days, balance, balanceMin: balanceMinTotal,
     workedDays, faltas, justificados, holidayWorkedMin,
-    overtimeWorkedMin, weeklyCompensationMin, folgaDebitMin, overtimePayableMin,
+    overtimeWorkedMin, weeklyCompensationMin, folgaDebitMin, overtimePayableMin, nightOvertimeMin,
     expected: weeklyExpectedHours(store), expectedMin: weeklyExpectedMinutes(store),
   };
 }

@@ -8,6 +8,7 @@ import PunchCamera from "@/components/PunchCamera";
 import QrScanner from "@/components/QrScanner";
 import { nextPunchType, punchMeta, BTN_COLOR, CHIP_COLOR } from "@/lib/punchTypes";
 import { checkEpi } from "@/lib/epiCheck";
+import { punchWorkDate } from "@/lib/nightShift";
 import { isAfternoonDay } from "@/lib/afternoonShift";
 import { zonedClockStr, zonedDateLabel, zonedDateStr, resolveStoreTz, zonedTimeStr, zonedTodayStr, loadAppTimezone } from "@/lib/timezone";
 
@@ -277,8 +278,9 @@ export default function PunchWizard() {
         punch_type: punchType,
         timestamp: ts,
         // Data de trabalho derivada do instante no fuso da LOJA do funcionário
-        // (próprio ou padrão da operação) — nunca da data UTC.
-        work_date: zonedDateStr(ts, tzOf(selectedEmployee.store_id)),
+        // (próprio ou padrão da operação) — nunca da data UTC. Em lojas com
+        // turno noturno, batida de madrugada volta para a jornada anterior.
+        work_date: punchWorkDate(ts, selectedStore, tzOf(selectedEmployee.store_id)),
         latitude: coords.latitude,
         longitude: coords.longitude,
         location_accuracy: coords.accuracy,
