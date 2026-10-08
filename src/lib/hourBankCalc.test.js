@@ -209,7 +209,7 @@ function runAllTests() {
     absences: [], vacations: [], adjustments: [],
     holidays: [], start: "2026-08-21", end: "2026-08-21", today: new Date("2026-08-23T23:59:00Z"),
   });
-  results.push(assert("Turno noturno: jornada inteira em um bloco (690 min)", resNight.days[0].workedMin, 690));
+  results.push(assert("Turno noturno: duas jornadas do dia somam em blocos (660 min)", resNight.days[0].workedMin, 660));
   results.push(assert("Turno noturno: excedente separado como extra noturno (30 min)", resNight.nightOvertimeMin, 30));
 
   // 12b. punchWorkDate: madrugada volta para o dia anterior; dia normal não.

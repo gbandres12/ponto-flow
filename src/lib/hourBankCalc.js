@@ -130,36 +130,33 @@ function overlaps(vacation, dateStr) {
 }
 
 // Minutos efetivamente trabalhados no dia a partir das marcações (inteiro).
-// Períodos: (saída almoço - entrada) + (saída final - volta almoço). Desconta o intervalo real.
+// Emparelha as marcações em ordem: cada marcação de início (entrada ou volta
+// do almoço) fecha na próxima marcação de fim (saída almoço ou saída final).
+// Assim, dias com DUAS jornadas (ex.: turno do dia + turno noturno que cruza
+// a meia-noite) somam os dois blocos corretamente, sem sobrepor intervalos.
 export function dayWorkedMinutes(recs) {
-  let entry = null, lunchOut = null, lunchIn = null, exit = null;
-  recs.forEach((r) => {
-    const t = new Date(r.timestamp);
-    if (r.punch_type === "entry" && (!entry || t < entry)) entry = t;
-    else if (r.punch_type === "lunch_out" && (!lunchOut || t < lunchOut)) lunchOut = t;
-    else if (r.punch_type === "lunch_in" && (!lunchIn || t < lunchIn)) lunchIn = t;
-    else if (r.punch_type === "exit" && (!exit || t > exit)) exit = t;
-  });
-  // Legado in/out preenche só se faltar o tipo novo
-  recs.forEach((r) => {
-    const t = new Date(r.timestamp);
-    if (r.punch_type === "in" && !entry) entry = t;
-    else if (r.punch_type === "out" && !exit) exit = t;
-  });
+  const sorted = [...recs].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
   const now = new Date();
   let mins = 0;
-  if (entry && lunchOut && lunchIn && exit) {
-    mins = (lunchOut - entry) / 60000 + (exit - lunchIn) / 60000;
-  } else if (entry && lunchOut && lunchIn) {
-    mins = (lunchOut - entry) / 60000 + Math.max(0, ((exit || now) - lunchIn) / 60000);
-  } else if (entry && lunchOut) {
-    // Saiu no almoço e não voltou à tarde: só a parte da manhã conta como trabalhada.
-    mins = (lunchOut - entry) / 60000;
-  } else if (entry && exit) {
-    mins = (exit - entry) / 60000;
-  } else if (entry) {
-    mins = (now - entry) / 60000;
-  }
+  let open = null;
+  sorted.forEach((r) => {
+    const t = r.punch_type;
+    if (t === "in") { if (!open) open = r; return; } // legado
+    if (t === "out") { // legado
+      if (open) { mins += (new Date(r.timestamp) - new Date(open.timestamp)) / 60000; open = null; }
+      return;
+    }
+    if (t === "entry" || t === "lunch_in") {
+      if (!open) open = r;
+    } else if (t === "lunch_out" || t === "exit") {
+      if (open) {
+        mins += (new Date(r.timestamp) - new Date(open.timestamp)) / 60000;
+        open = null;
+      }
+    }
+  });
+  // Jornada ainda em aberto (sem saída): conta até agora.
+  if (open) mins += Math.max(0, (now - new Date(open.timestamp)) / 60000);
   return Math.max(0, Math.round(mins));
 }
 

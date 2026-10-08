@@ -254,7 +254,7 @@ export default function JornadaConfig() {
               <span className={`w-9 h-5 rounded-full relative transition-colors shrink-0 ${nightEnabled ? "bg-indigo-500" : "bg-[hsl(0_0%_20%)]"}`}>
                 <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${nightEnabled ? "left-[18px]" : "left-0.5"}`} />
               </span>
-              {nightEnabled ? "Ativo" : "Ativo?"}
+              {nightEnabled ? "Ativo" : "Inativo"}
             </button>
           </div>
           {nightEnabled && (
