@@ -26,6 +26,18 @@ export default function PunchAddDialog({ employee, store, date, punchType, onClo
       const tz = resolveStoreTz(store);
       const iso = isoFromZonedInput(value, tz);
       if (!iso) { setError("Data e hora inválidas."); setSaving(false); return; }
+      const wd = punchWorkDate(iso, store, tz);
+      // Guarda anti-duplicidade: mesma marcação já registrada a menos de
+      // 3 minutos desse horário no mesmo dia — impede duplicar por engano.
+      const existing = await base44.entities.PunchRecord.filter({ employee_id: employee.id, work_date: wd });
+      const dup = (existing.items || existing).find(
+        (r) => r.punch_type === type && Math.abs(new Date(r.timestamp) - new Date(iso)) < 3 * 60000
+      );
+      if (dup) {
+        setError("Já existe essa mesma marcação a menos de 3 minutos desse horário. Confira no histórico antes de incluir.");
+        setSaving(false);
+        return;
+      }
       const created = await base44.entities.PunchRecord.create({
         employee_id: employee.id,
         employee_name: employee.full_name,

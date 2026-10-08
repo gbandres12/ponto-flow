@@ -273,6 +273,19 @@ export default function PunchWizard() {
       const { file_url } = await base44.integrations.Core.UploadFile({ file });
       const epi = requireEpi ? await checkEpi(file_url, bootsOk) : {};
       const ts = new Date().toISOString();
+      // Guarda anti-duplicidade: confere no banco se a mesma marcação já
+      // foi registrada há menos de 3 minutos (ex.: dois quiosques do mesmo
+      // local registrando em paralelo). Bloqueia antes de gravar.
+      const wd = punchWorkDate(ts, selectedStore, tzOf(selectedEmployee.store_id));
+      const fresh = await base44.entities.PunchRecord.filter({ employee_id: selectedEmployee.id, work_date: wd });
+      const dup = (fresh.items || fresh).find(
+        (r) => r.punch_type === punchType && Math.abs(new Date(r.timestamp) - new Date(ts)) < 3 * 60000
+      );
+      if (dup) {
+        setResult({ error: "Essa marcação já foi registrada há menos de 3 minutos. Nada foi salvo." });
+        setSubmitting(false);
+        return;
+      }
       await base44.entities.PunchRecord.create({
         ...epi,
         employee_id: selectedEmployee.id,
