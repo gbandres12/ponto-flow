@@ -282,10 +282,14 @@ export default function HourBank() {
                   <div className="px-4 pb-4 pl-16 space-y-1.5">
                     {PUNCH_SEQUENCE.map((pt) => {
                       const rec = dayPunches.find((p) => p.punch_type === pt);
-                      // Dia sem nenhuma marcação de almoço: jornada contínua —
-                      // não mostra as linhas de almoço como "faltantes".
-                      const hasAnyLunch = dayPunches.some((p) => p.punch_type === "lunch_out" || p.punch_type === "lunch_in");
-                      if (!hasAnyLunch && (pt === "lunch_out" || pt === "lunch_in")) return null;
+                      // Mostra as linhas de almoço como "faltante" (com botão de
+                      // adicionar) quando o dia não tem marcações de almoço —
+                      // exceto em turno único: funcionário de turno único ou
+                      // dia em que só chegou à tarde (jornada contínua).
+                      const isSingleShiftDay =
+                        !!selected.emp.two_punch ||
+                        (dayPunches.length > 0 && isAfternoonDay(dayPunches, selected.store, d.date, selTz));
+                      if (isSingleShiftDay && (pt === "lunch_out" || pt === "lunch_in")) return null;
                       const meta = punchMeta(pt);
                       const time = rec ? zonedTimeStr(rec.timestamp, selTz) : null;
                       return (
