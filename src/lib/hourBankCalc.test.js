@@ -5,7 +5,9 @@ import {
   expectedMinutesForDay,
   weeklyExpectedMinutes,
   computeEmployeeDays,
+  incompletePunchDaysForEmployee,
 } from "@/lib/hourBankCalc";
+import { isAfternoonDay } from "@/lib/afternoonShift";
 import { minToHHmm, parseHHmm, decimalToMin, fmtHoursHHmm } from "@/lib/hourFormat";
 import { punchWorkDate } from "@/lib/nightShift";
 
@@ -226,6 +228,67 @@ function runAllTests() {
   });
   const natal = resR.days.find((d) => d.date === "2026-12-25");
   results.push(assert("Feriado recorrente (2020-12-25) casa em 2026-12-25", natal.status, "feriado"));
+
+  // 13. Meia falta: chegou somente à tarde — o turno da manhã vira falta
+  // (déficit) e a tarde é contada normalmente, conforme os turnos da loja.
+  const storeSplit = {
+    weekly_schedule: {
+      sunday: { workday: false, expected_hours: 0 },
+      monday: { workday: true, shifts: [{ start: "08:30", end: "12:00" }, { start: "13:00", end: "17:00" }], expected_hours: 7.5 },
+      tuesday: { workday: true, expected_hours: 7.5 },
+      wednesday: { workday: true, expected_hours: 7.5 },
+      thursday: { workday: true, expected_hours: 7.5 },
+      friday: { workday: true, expected_hours: 7.5 },
+      saturday: { workday: false, expected_hours: 0 },
+    },
+  };
+  const resAF = computeEmployeeDays({
+    employee: { id: "e1" }, store: storeSplit,
+    punches: [
+      mkPunch("entry", "2026-08-17", "13:10"),
+      mkPunch("exit", "2026-08-17", "17:00"),
+    ],
+    absences: [], vacations: [], adjustments: [],
+    holidays: [], start: "2026-08-17", end: "2026-08-17", today: new Date("2026-08-23T23:59:00Z"),
+  });
+  const dayAF = resAF.days[0];
+  results.push(assert("Meia falta: tarde 13:10-17:00 = 230 min", dayAF.workedMin, 230));
+  results.push(assert("Meia falta: saldo = -220 min (manhã como falta)", dayAF.balanceMin, -220));
+  results.push(assert("Meia falta: dia conta como trabalhado", dayAF.status, "trabalhado"));
+  // Chegada na manhã NÃO é dia de tarde (cut-off = fim do turno da manhã 12:00).
+  results.push(assert("Chegada 08:31 não é dia só tarde", isAfternoonDay([mkPunch("entry", "2026-08-17", "08:31")], storeSplit, "2026-08-17", "UTC"), false));
+  results.push(assert("Chegada 13:10 é dia só tarde", isAfternoonDay([mkPunch("entry", "2026-08-17", "13:10")], storeSplit, "2026-08-17", "UTC"), true));
+  // Dia só tarde exige só entrada+saída: não conta como batida faltante.
+  const inc = incompletePunchDaysForEmployee(
+    [mkPunch("entry", "2026-08-17", "13:10"), mkPunch("exit", "2026-08-17", "17:00")],
+    "e1", "2026-08-17", "2026-08-17", false,
+    (recs, d) => isAfternoonDay(recs, storeSplit, d, "UTC")
+  );
+  results.push(assert("Meia falta com entrada+saída não é incompleta", inc, 0));
+
+  // 13b. Turno único com almoço: cut-off = início do intervalo (12:00).
+  const storeCont = {
+    weekly_schedule: {
+      sunday: { workday: false, expected_hours: 0 },
+      monday: { workday: true, shifts: [{ start: "08:30", end: "17:00", break_start: "12:00", break_end: "13:00" }], expected_hours: 7.5 },
+      tuesday: { workday: true, expected_hours: 7.5 },
+      wednesday: { workday: true, expected_hours: 7.5 },
+      thursday: { workday: true, expected_hours: 7.5 },
+      friday: { workday: true, expected_hours: 7.5 },
+      saturday: { workday: false, expected_hours: 0 },
+    },
+  };
+  const resC = computeEmployeeDays({
+    employee: { id: "e1" }, store: storeCont,
+    punches: [
+      mkPunch("entry", "2026-08-18", "14:00"),
+      mkPunch("exit", "2026-08-18", "17:30"),
+    ],
+    absences: [], vacations: [], adjustments: [],
+    holidays: [], start: "2026-08-18", end: "2026-08-18", today: new Date("2026-08-23T23:59:00Z"),
+  });
+  results.push(assert("Turno único: tarde 14:00-17:30 = 210 min", resC.days[0].workedMin, 210));
+  results.push(assert("Turno único: saldo = -240 min (meia falta)", resC.days[0].balanceMin, -240));
 
   const passed = results.filter((r) => r.ok).length;
   const failed = results.length - passed;
