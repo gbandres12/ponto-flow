@@ -134,7 +134,10 @@ function overlaps(vacation, dateStr) {
 // do almoço) fecha na próxima marcação de fim (saída almoço ou saída final).
 // Assim, dias com DUAS jornadas (ex.: turno do dia + turno noturno que cruza
 // a meia-noite) somam os dois blocos corretamente, sem sobrepor intervalos.
-export function dayWorkedMinutes(recs) {
+// countOpenTillNow: só o dia CORRENTE tem jornada em andamento — o bloco aberto
+// conta até agora. Em dias passados, marcação sem fechamento é jornada
+// incompleta: o bloco aberto NÃO entra (evita creditar horas fantasma até hoje).
+export function dayWorkedMinutes(recs, countOpenTillNow = false) {
   const sorted = [...recs].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
   const now = new Date();
   let mins = 0;
@@ -155,8 +158,7 @@ export function dayWorkedMinutes(recs) {
       }
     }
   });
-  // Jornada ainda em aberto (sem saída): conta até agora.
-  if (open) mins += Math.max(0, (now - new Date(open.timestamp)) / 60000);
+  if (open && countOpenTillNow) mins += Math.max(0, (now - new Date(open.timestamp)) / 60000);
   return Math.max(0, Math.round(mins));
 }
 
@@ -275,7 +277,7 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
         note = adj.reason || "Falta justificada";
       }
     } else if (dayPunches.length > 0) {
-      workedMin = dayWorkedMinutes(dayPunches);
+      workedMin = dayWorkedMinutes(dayPunches, isToday);
       status = DAY_STATUS.trabalhado;
       if (holiday) {
         // Trabalhou no feriado: horas fora do saldo do banco —
