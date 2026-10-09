@@ -79,9 +79,6 @@ export default function JornadaConfig() {
 
   const selectedStore = useMemo(() => stores.find((s) => s.id === selectedId) || null, [stores, selectedId]);
 
-  // Recurso de turno noturno é exclusivo da Borré Beach.
-  const isBorre = /borre/i.test((selectedStore?.name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
-
   useEffect(() => {
     if (selectedStore) {
       setSchedule(normalizeSchedule(selectedStore.weekly_schedule));
@@ -123,24 +120,11 @@ export default function JornadaConfig() {
     }));
   }
 
-  // Ativa/desativa o turno noturno de sexta: ao ativar, garante o terceiro
-  // turno (22:00 → 01:00 como base, editável no cartão de sexta); ao
-  // desativar, remove os turnos de sexta que cruzam a meia-noite.
+  // Ativa/desativa o turno noturno da loja. Os horários do turno (inclusive
+  // os que terminam de madrugada, ex.: 22:00 → 01:00) são definidos
+  // livremente no cartão de cada dia.
   function toggleNight() {
-    const next = !nightEnabled;
-    setNightEnabled(next);
-    setSchedule((prev) => {
-      const friday = prev.friday;
-      if (next) {
-        const hasNight = friday.shifts.some((sh) => sh.start && sh.end && sh.end < sh.start);
-        const shifts = hasNight
-          ? friday.shifts
-          : [...friday.shifts, { start: "22:00", end: "01:00" }];
-        return { ...prev, friday: { workday: true, shifts } };
-      }
-      const shifts = friday.shifts.filter((sh) => !(sh.start && sh.end && sh.end < sh.start));
-      return { ...prev, friday: { workday: shifts.length > 0 ? friday.workday : false, shifts } };
-    });
+    setNightEnabled((v) => !v);
   }
 
   function applyDefault() {
@@ -160,10 +144,9 @@ export default function JornadaConfig() {
         works_saturday: toSave.saturday.workday,
       };
       // Turno noturno: campo isolado nesta loja — nunca altera as demais.
-      if (isBorre) {
-        patch.night_shift_enabled = nightEnabled;
-        patch.night_shift_rate = nightRate === "" ? null : Number(nightRate);
-      }
+      // Só onde o turno está ativo é que a taxa diferenciada entra no cálculo.
+      patch.night_shift_enabled = nightEnabled;
+      patch.night_shift_rate = nightRate === "" ? null : Number(nightRate);
       await base44.entities.Store.update(selectedStore.id, patch);
       setSaved(true);
       setTimeout(() => setSaved(false), 1800);
@@ -231,17 +214,16 @@ export default function JornadaConfig() {
         </button>
       </div>
 
-      {isBorre && (
-        <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/5 p-4 space-y-3">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 text-sm font-medium text-indigo-300">
-                <Moon className="w-4 h-4 shrink-0" /> Turno noturno
-              </div>
-              <p className="text-xs text-[hsl(0_0%_63.9%)] mt-1 leading-relaxed">
-                Terceiro turno de sexta que termina de madrugada. As batidas após a meia-noite (até 05:59) contam para a jornada iniciada na sexta — o banco de horas e a folha calculam o turno inteiro em um único bloco.
-              </p>
+      <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/5 p-4 space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-sm font-medium text-indigo-300">
+              <Moon className="w-4 h-4 shrink-0" /> Turno que termina de madrugada
             </div>
+            <p className="text-xs text-[hsl(0_0%_63.9%)] mt-1 leading-relaxed">
+              Ative se esta loja tem turno que cruza a meia-noite (ex.: termina às 01:00). Defina os horários do turno no cartão do dia correspondente — as batidas após a meia-noite (até 05:59) contam para a jornada do dia anterior. O valor diferenciado da extra noturna vale só nesta loja.
+            </p>
+          </div>
             <button
               type="button"
               onClick={toggleNight}
@@ -254,31 +236,30 @@ export default function JornadaConfig() {
               <span className={`w-9 h-5 rounded-full relative transition-colors shrink-0 ${nightEnabled ? "bg-indigo-500" : "bg-[hsl(0_0%_20%)]"}`}>
                 <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${nightEnabled ? "left-[18px]" : "left-0.5"}`} />
               </span>
-              {nightEnabled ? "Ativo" : "Inativo"}
-            </button>
-          </div>
-          {nightEnabled && (
-            <div className="flex flex-col sm:flex-row sm:items-end gap-3">
-              <label className="w-full sm:max-w-[220px]">
-                <span className="block text-[10px] font-medium text-[hsl(0_0%_45%)] mb-1">Valor especial por hora extra (R$)</span>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={nightRate}
-                  onChange={(e) => setNightRate(e.target.value)}
-                  placeholder="A definir"
-                  className={inputCls}
-                />
-              </label>
-              <span className="text-xs text-[hsl(0_0%_45%)] leading-relaxed">
-                {nightRate === "" ? "Taxa pendente — o fechamento marca as horas como pendentes." : `Horas extras do turno noturno serão pagas a R$ ${nightRate}/h.`}
-                {" "}Os horários do turno ficam no cartão de sexta.
-              </span>
-            </div>
-          )}
+            {nightEnabled ? "Ativo" : "Inativo"}
+          </button>
         </div>
-      )}
+        {nightEnabled && (
+          <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+            <label className="w-full sm:max-w-[220px]">
+              <span className="block text-[10px] font-medium text-[hsl(0_0%_45%)] mb-1">Valor especial por hora extra (R$)</span>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={nightRate}
+                onChange={(e) => setNightRate(e.target.value)}
+                placeholder="A definir"
+                className={inputCls}
+              />
+            </label>
+            <span className="text-xs text-[hsl(0_0%_45%)] leading-relaxed">
+              {nightRate === "" ? "Taxa pendente — o fechamento marca as horas como pendentes." : `Horas extras do turno noturno serão pagas a R$ ${nightRate}/h.`}
+              {" "}Os horários do turno ficam no cartão do dia da jornada.
+            </span>
+          </div>
+        )}
+      </div>
 
       <div className="space-y-3">
         {DAY_ORDER.map((day) => {
