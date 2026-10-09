@@ -113,10 +113,24 @@ export default function PunchWizard() {
     return resolveStoreTz(storesMap[storeId] || null);
   }
 
-  // Lojas que permitem ponto sem QR Code (escolhidas direto na tela).
+  // Lojas que permitem ponto sem QR Code (escolhidas direto na tela) —
+  // só aparecem para quem é vinculado a elas (ou admin), nunca no
+  // quiosque de outras lojas.
   const [noQrStores, setNoQrStores] = useState([]);
   useEffect(() => {
-    base44.entities.Store.filter({ qr_optional: true }).then(setNoQrStores).catch(() => setNoQrStores([]));
+    Promise.all([
+      base44.auth.me(),
+      base44.entities.Store.filter({ qr_optional: true }),
+    ])
+      .then(([me, stores]) => {
+        const isAdmin = (me?.role || "") === "admin";
+        setNoQrStores(
+          stores.filter(
+            (s) => isAdmin || s.created_by_id === me?.id || (s.member_ids || []).includes(me?.id)
+          )
+        );
+      })
+      .catch(() => setNoQrStores([]));
   }, []);
 
   async function handleQrScan(raw) {
