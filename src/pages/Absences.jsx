@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { Stethoscope, Plus, X, Check, Loader2, Calendar, Paperclip, ExternalLink, Clock } from "lucide-react";
+import { useAuth } from "@/lib/AuthContext";
+import { Stethoscope, Plus, X, Check, Loader2, Calendar, Paperclip, ExternalLink, Clock, Trash2 } from "lucide-react";
 
 const statusMap = {
   pending: { label: "Pendente", cls: "bg-amber-500/10 text-amber-400 border-amber-500/20" },
@@ -24,6 +25,19 @@ export default function Absences() {
   const [form, setForm] = useState({ employee_id: "", date: "", type: "medical_certificate", hours_covered: 8, reason: "", file: null });
   const [saving, setSaving] = useState(false);
   const [acting, setActing] = useState(null);
+  // Excluir atestado liberado para gerentes e admins.
+  const { user } = useAuth();
+  const isManager = user?.role === "admin" || user?.data?.account_type === "manager";
+
+  async function remove(id) {
+    if (!window.confirm("Apagar este atestado? Essa ação não pode ser desfeita.")) return;
+    setActing(id);
+    try {
+      await base44.entities.Absence.delete(id);
+      load();
+    } catch {}
+    setActing(null);
+  }
 
   async function load() {
     setLoading(true);
@@ -171,6 +185,11 @@ export default function Absences() {
                         <X className="w-4 h-4" />
                       </button>
                     </div>
+                  )}
+                  {isManager && (
+                    <button onClick={() => remove(r.id)} disabled={acting === r.id} title="Apagar" className="w-10 h-10 rounded-lg bg-[hsl(0_0%_10%)] text-[hsl(0_0%_63.9%)] hover:bg-rose-500/10 hover:text-rose-400 disabled:opacity-50 flex items-center justify-center transition-colors shrink-0">
+                      {acting === r.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                    </button>
                   )}
                 </div>
               </div>
