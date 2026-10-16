@@ -71,6 +71,19 @@
     "night_shift_rate": {
       "type": "number",
       "description": "Valor especial por hora extra do turno noturno (vazio = a definir)"
+    },
+    "night_compensation_enabled": {
+      "type": "boolean",
+      "description": "Compensa\u00e7\u00e3o de turno noturno: ter\u00e7a \u2192 folga na quarta; sexta \u2192 meio s\u00e1bado pago"
+    },
+    "fortnight_bonus_enabled": {
+      "type": "boolean",
+      "description": "B\u00f4nus quinzenal: sem faltas e sem atraso acima de 15 min em qualquer dia"
+    },
+    "fortnight_bonus_amount": {
+      "type": "number",
+      "default": 100,
+      "description": "Valor do b\u00f4nus quinzenal (R$)"
     }
   },
   "required": [

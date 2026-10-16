@@ -8,6 +8,7 @@ import { computeEmployeeDays, periodRange } from "@/lib/hourBankCalc";
 import { zonedTodayStr } from "@/lib/timezone";
 import { nightShiftRate } from "@/lib/nightShift";
 import { computeDailyPay } from "@/lib/dailyPay";
+import { computeFortnightBonus } from "@/lib/nightCompensation";
 import DailyPaySection from "@/components/DailyPaySection";
 
 const fmtMoney = (v) => (Number(v) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -95,12 +96,18 @@ export default function Payroll() {
     const overtimeValue = (commonMin / 60) * overtimeRate + nightValue;
     const transport = Number(emp.transport_allowance) || 0;
     const meal = Number(emp.meal_allowance) || 0;
-    const total = eff + overtimeValue + transport + meal;
+    const nightComp = res.nightCompensation || {};
+    const fridayPay = nightComp.fridayPayAmount || 0;
+    const fridayPending = !!nightComp.fridayPending;
+    const fortnightBonus = computeFortnightBonus(emp, res.days, punches, store, month);
+    const bonusAmount = fortnightBonus.totalAmount || 0;
+    const total = eff + overtimeValue + transport + meal + bonusAmount + fridayPay;
     return {
       id: emp.id, name: emp.full_name, role: emp.role, status: emp.status,
       store_name: store?.name || "—", eff, overtimeHours: extraMin / 60, overtimeValue,
       nightHours: nightMin / 60, nightPending: nightMin > 0 && !nightRate,
       holidayHours: holidayMin / 60, transport, meal, total,
+      bonusAmount, fridayPay, fridayPending, bonusDetails: fortnightBonus,
       daily: store?.daily_pay_mode ? computeDailyPay(emp, res.days) : null,
       pay_days: emp.pay_days,
     };
@@ -208,6 +215,8 @@ export default function Payroll() {
                 <th className="p-3 font-medium text-right">Turno noturno</th>
                 <th className="p-3 font-medium text-right">Feriado (à parte)</th>
                 <th className="p-3 font-medium text-right">Benefícios</th>
+                <th className="p-3 font-medium text-right">Bônus quinzena</th>
+                <th className="p-3 font-medium text-right">Comp. noturno</th>
                 <th className="p-3 font-medium text-right">Custo total</th>
               </tr>
             </thead>
@@ -234,13 +243,21 @@ export default function Payroll() {
                   </td>
                   <td className="p-3 text-right tabular-nums text-violet-400">{r.holidayHours > 0 ? fmtHoursHHmm(r.holidayHours) : "—"}</td>
                   <td className="p-3 text-right tabular-nums">{fmtMoney(r.transport + r.meal)}</td>
+                  <td className="p-3 text-right tabular-nums">
+                    {r.bonusAmount > 0 ? <span className="text-amber-400">{fmtMoney(r.bonusAmount)}</span> : <span className="text-[hsl(0_0%_45%)]">—</span>}
+                  </td>
+                  <td className="p-3 text-right tabular-nums">
+                    {r.fridayPay > 0 ? <span className="text-violet-400">{fmtMoney(r.fridayPay)}</span>
+                      : r.fridayPending ? <span className="text-[11px] text-amber-400">taxa a definir</span>
+                      : <span className="text-[hsl(0_0%_45%)]">—</span>}
+                  </td>
                   <td className="p-3 text-right tabular-nums font-medium">{fmtMoney(r.total)}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr className="border-t border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_5%)]">
-                <td className="p-3 font-semibold" colSpan={7}>Total da folha</td>
+                <td className="p-3 font-semibold" colSpan={9}>Total da folha</td>
                 <td className="p-3 text-right tabular-nums font-display font-semibold">{fmtMoney(totalPayroll)}</td>
               </tr>
             </tfoot>

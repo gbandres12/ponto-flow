@@ -1,4 +1,5 @@
 import { kindLabel } from "@/lib/leaveKinds";
+import { applyNightCompensation } from "@/lib/nightCompensation";
 import { isNightShiftDay } from "@/lib/nightShift";
 import { addDaysStr, dowOfDateStr, lastDayOfMonthStr, resolveStoreTz, zonedDateStr, zonedTodayStr } from "@/lib/timezone";
 
@@ -320,6 +321,8 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
 
   applySaturdayCompensation(days);
 
+  const nightCompensation = applyNightCompensation(days, store, punches, employee);
+
   const counted = days.filter((d) =>
     [DAY_STATUS.trabalhado, DAY_STATUS.ajustado, DAY_STATUS.falta, DAY_STATUS.folga_debitada].includes(d.status) &&
     d.closed
@@ -372,6 +375,7 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
     days, balance, balanceMin: balanceMinTotal,
     workedDays, faltas, justificados, holidayWorkedMin,
     overtimeWorkedMin, weeklyCompensationMin, folgaDebitMin, overtimePayableMin, nightOvertimeMin,
+    nightCompensation,
     expected: weeklyExpectedHours(store), expectedMin: weeklyExpectedMinutes(store),
   };
 }

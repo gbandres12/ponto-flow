@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
-import { Clock, Loader2, Check, Plus, X, Building2, RotateCcw, Save, Moon } from "lucide-react";
+import { Clock, Loader2, Check, Plus, X, Building2, RotateCcw, Save, Moon, Gift } from "lucide-react";
 import {
   WEEK_DAYS,
   shiftHours,
@@ -39,14 +39,20 @@ function normalizeSchedule(s) {
   return out;
 }
 
-function buildScheduleToSave(sched) {
+function buildScheduleToSave(sched, nightCompensationEnabled) {
   const out = {};
   for (const d of WEEK_DAYS) {
     const cfg = sched[d];
-    const hours = cfg.workday ? cfg.shifts.reduce((s, sh) => s + shiftHours(sh), 0) : 0;
+    const shifts = cfg.workday ? cfg.shifts : [];
+    // Com night compensation: o turno noturno (que cruza a meia-noite) é extra —
+    // não conta nas horas esperadas do dia, só no saldo se o funcionário trabalhar.
+    const dayShifts = nightCompensationEnabled
+      ? shifts.filter((sh) => !(sh.start && sh.end && sh.end < sh.start))
+      : shifts;
+    const hours = cfg.workday ? dayShifts.reduce((s, sh) => s + shiftHours(sh), 0) : 0;
     out[d] = {
       workday: cfg.workday,
-      shifts: cfg.shifts,
+      shifts,
       expected_hours: Number(hours.toFixed(2)),
     };
   }
@@ -64,6 +70,9 @@ export default function JornadaConfig() {
   const [schedule, setSchedule] = useState(defaultWeeklySchedule());
   const [nightEnabled, setNightEnabled] = useState(false);
   const [nightRate, setNightRate] = useState("");
+  const [nightCompEnabled, setNightCompEnabled] = useState(false);
+  const [fortnightBonusEnabled, setFortnightBonusEnabled] = useState(false);
+  const [fortnightBonusAmount, setFortnightBonusAmount] = useState("100");
   const [selectedId, setSelectedId] = useState(params.get("loja") || "");
 
   useEffect(() => {
@@ -85,6 +94,10 @@ export default function JornadaConfig() {
       setNightEnabled(!!selectedStore.night_shift_enabled);
       const r = Number(selectedStore.night_shift_rate);
       setNightRate(Number.isFinite(r) && r > 0 ? String(r) : "");
+      setNightCompEnabled(!!selectedStore.night_compensation_enabled);
+      setFortnightBonusEnabled(!!selectedStore.fortnight_bonus_enabled);
+      const ba = Number(selectedStore.fortnight_bonus_amount);
+      setFortnightBonusAmount(Number.isFinite(ba) && ba > 0 ? String(ba) : "100");
     }
   }, [selectedId]);
 
@@ -136,7 +149,7 @@ export default function JornadaConfig() {
     setSaving(true);
     setSaved(false);
     try {
-      const toSave = buildScheduleToSave(schedule);
+      const toSave = buildScheduleToSave(schedule, nightCompEnabled);
       const weekdayExpected = toSave.monday.expected_hours || 0;
       const patch = {
         weekly_schedule: toSave,
@@ -147,6 +160,9 @@ export default function JornadaConfig() {
       // Só onde o turno está ativo é que a taxa diferenciada entra no cálculo.
       patch.night_shift_enabled = nightEnabled;
       patch.night_shift_rate = nightRate === "" ? null : Number(nightRate);
+      patch.night_compensation_enabled = nightCompEnabled;
+      patch.fortnight_bonus_enabled = fortnightBonusEnabled;
+      patch.fortnight_bonus_amount = fortnightBonusEnabled ? Number(fortnightBonusAmount) || 100 : null;
       await base44.entities.Store.update(selectedStore.id, patch);
       setSaved(true);
       setTimeout(() => setSaved(false), 1800);
@@ -258,6 +274,50 @@ export default function JornadaConfig() {
               {" "}Os horários do turno ficam no cartão do dia da jornada.
             </span>
           </div>
+        )}
+      </div>
+
+      <div className="rounded-2xl border border-violet-500/30 bg-violet-500/5 p-4 space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-sm font-medium text-violet-300">
+              <Moon className="w-4 h-4 shrink-0" /> Compensação de turno noturno
+            </div>
+            <p className="text-xs text-[hsl(0_0%_63.9%)] mt-1 leading-relaxed">
+              Terça com turno noturno → folga na quarta. Sexta com turno noturno → meio sábado pago (metade do "dia especial" do funcionário). Só nesta loja.
+            </p>
+          </div>
+          <button type="button" onClick={() => setNightCompEnabled((v) => !v)} className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-colors shrink-0 min-h-[44px] ${nightCompEnabled ? "bg-violet-500/15 text-violet-300 border border-violet-500/30" : "bg-[hsl(0_0%_10%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)]"}`}>
+            <span className={`w-9 h-5 rounded-full relative transition-colors shrink-0 ${nightCompEnabled ? "bg-violet-500" : "bg-[hsl(0_0%_20%)]"}`}>
+              <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${nightCompEnabled ? "left-[18px]" : "left-0.5"}`} />
+            </span>
+            {nightCompEnabled ? "Ativo" : "Inativo"}
+          </button>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-sm font-medium text-amber-300">
+              <Gift className="w-4 h-4 shrink-0" /> Bônus quinzenal
+            </div>
+            <p className="text-xs text-[hsl(0_0%_63.9%)] mt-1 leading-relaxed">
+              Funcionário sem faltas e sem atraso acima de 15 min em qualquer dia da quinzena ganha o bônus. Atraso é diário (não acumulado). Só nesta loja.
+            </p>
+          </div>
+          <button type="button" onClick={() => setFortnightBonusEnabled((v) => !v)} className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-colors shrink-0 min-h-[44px] ${fortnightBonusEnabled ? "bg-amber-500/15 text-amber-300 border border-amber-500/30" : "bg-[hsl(0_0%_10%)] border border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)]"}`}>
+            <span className={`w-9 h-5 rounded-full relative transition-colors shrink-0 ${fortnightBonusEnabled ? "bg-amber-500" : "bg-[hsl(0_0%_20%)]"}`}>
+              <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${fortnightBonusEnabled ? "left-[18px]" : "left-0.5"}`} />
+            </span>
+            {fortnightBonusEnabled ? "Ativo" : "Inativo"}
+          </button>
+        </div>
+        {fortnightBonusEnabled && (
+          <label className="block max-w-[220px]">
+            <span className="block text-[10px] font-medium text-[hsl(0_0%_45%)] mb-1">Valor do bônus (R$)</span>
+            <input type="number" step="0.01" min="0" value={fortnightBonusAmount} onChange={(e) => setFortnightBonusAmount(e.target.value)} placeholder="100" className={inputCls} />
+          </label>
         )}
       </div>
 
