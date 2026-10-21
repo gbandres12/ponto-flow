@@ -166,14 +166,13 @@ export default function PunchWizard() {
       setStep("employee");
       setLoadingEmps(true);
       try {
-        // Carrega os funcionarios acessiveis pelo quiosque (RLS limita ao
-        // store_ids do usuario), mas limita a lista ao efetivo da loja
-        // escaneada — funcionarios de outras lojas nao devem aparecer nem
-        // registrar ponto nesta unidade. Gerentes seguem visiveis em todas.
+        // Carrega todos os funcionários acessíveis ao usuário (RLS limita ao
+        // store_ids). O quiosque mostra todos para que um funcionário
+        // cadastrado em outra unidade do grupo consiga encontrar o próprio nome
+        // e bater ponto onde está. A trava de jornada (storeLock) impede
+        // concluir o dia em loja diferente da que começou.
         const allActive = await base44.entities.Employee.filter({ status: "active" });
-        const emps = allActive.filter(
-          (e) => e.store_id === sid || (e.role || "").toLowerCase().includes("gerente")
-        );
+        const emps = allActive;
         setEmployees(emps);
         // Carrega as marcações de hoje para mostrar o próximo passo de cada
         // funcionário — "hoje" no fuso da loja de cada um, que pode diferir
