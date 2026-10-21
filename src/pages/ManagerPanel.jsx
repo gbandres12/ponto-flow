@@ -3,6 +3,7 @@ import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
 import { Users, Clock, FileCheck, Building2, Check, X, Loader2, AlertCircle } from "lucide-react";
 import { buildDailyMap, overtimeMinutes } from "@/lib/timesheetExport";
+import BonusEligibilityPanel from "@/components/BonusEligibilityPanel";
 
 function fmtDuration(min) {
   if (!min || min <= 0) return "00:00";
@@ -106,6 +107,9 @@ export default function ManagerPanel() {
         <StatCard icon={Clock} label="Horas extras acumuladas" value={fmtDuration(extraMin)} accent="amber" />
         <StatCard icon={FileCheck} label="Ajustes pendentes" value={pending.length} accent="rose" />
       </div>
+
+      {/* Bônus quinzenal — visível apenas para lojas com o recurso ativo */}
+      <BonusEligibilityPanel />
 
       {/* Pendências por loja */}
       <div>
