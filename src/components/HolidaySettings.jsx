@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { Loader2, Plus, Trash2, PartyPopper, Sparkles, Building2, Repeat } from "lucide-react";
+import { Loader2, Plus, Trash2, PartyPopper, Sparkles, Building2, Repeat, X } from "lucide-react";
 import { zonedTodayStr } from "@/lib/timezone";
 
 // Domingo de Páscoa (algoritmo de Meeus) — base para as datas móveis
@@ -63,7 +63,8 @@ export default function HolidaySettings() {
   const [date, setDate] = useState("");
   const [name, setName] = useState("");
   const [recurring, setRecurring] = useState(false);
-  const [storeId, setStoreId] = useState("");
+  const [allStoresMode, setAllStoresMode] = useState(true);
+  const [storeIds, setStoreIds] = useState([]);
   const [year, setYear] = useState(() => zonedTodayStr().slice(0, 4));
   const [message, setMessage] = useState("");
 
@@ -95,22 +96,43 @@ export default function HolidaySettings() {
       setMessage("Informe a data e o nome do feriado.");
       return;
     }
+    if (!allStoresMode && storeIds.length === 0) {
+      setMessage("Selecione ao menos uma loja (ou use \u201cTodas as lojas\u201d).");
+      return;
+    }
     setSaving(true);
     setMessage("");
     try {
-      const created = await base44.entities.Holiday.create({
-        date,
-        name: name.trim(),
-        recurring,
-        store_id: storeId || null,
-        store_name: storeId ? stores.find((s) => s.id === storeId)?.name || "" : null,
-      });
-      setHolidays((prev) => [...prev, created]);
+      if (allStoresMode) {
+        const created = await base44.entities.Holiday.create({
+          date,
+          name: name.trim(),
+          recurring,
+          store_id: null,
+          store_name: null,
+        });
+        setHolidays((prev) => [...prev, created]);
+        setMessage("Feriado cadastrado para todas as lojas.");
+      } else {
+        // Uma gravação por loja selecionada: o cálculo casa o feriado pela
+        // store_id do funcionário, então cada loja precisa do seu registro.
+        const created = await base44.entities.Holiday.bulkCreate(
+          storeIds.map((id) => ({
+            date,
+            name: name.trim(),
+            recurring,
+            store_id: id,
+            store_name: stores.find((s) => s.id === id)?.name || "",
+          }))
+        );
+        setHolidays((prev) => [...prev, ...created]);
+        setMessage(`Feriado cadastrado para ${storeIds.length} loja(s).`);
+      }
       setDate("");
       setName("");
       setRecurring(false);
-      setStoreId("");
-      setMessage("Feriado cadastrado.");
+      setStoreIds([]);
+      setAllStoresMode(true);
     } catch {
       setMessage("Não foi possível salvar o feriado.");
     }
@@ -203,15 +225,36 @@ export default function HolidaySettings() {
           />
         </label>
         <label className="block">
-          <span className="block text-[10px] font-medium text-[hsl(0_0%_45%)] mb-1">Loja</span>
-          <select value={storeId} onChange={(e) => setStoreId(e.target.value)} className={inputCls}>
-            <option value="">Todas as lojas</option>
+          <span className="block text-[10px] font-medium text-[hsl(0_0%_45%)] mb-1">Lojas</span>
+          <select
+            value={allStoresMode ? "__all__" : ""}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (v === "__all__") {
+                setAllStoresMode(true);
+                setStoreIds([]);
+              } else if (v) {
+                setAllStoresMode(false);
+                setStoreIds((prev) => (prev.includes(v) ? prev : [...prev, v]));
+              }
+            }}
+            className={inputCls}
+          >
+            <option value="__all__">Todas as lojas</option>
+            <option value="">Adicionar loja...</option>
             {stores.map((s) => (
-              <option key={s.id} value={s.id}>
+              <option key={s.id} value={s.id} disabled={storeIds.includes(s.id)}>
                 {s.name}
               </option>
             ))}
           </select>
+          {!allStoresMode && (
+            <span className="block mt-1.5 text-[11px] text-[hsl(0_0%_45%)]">
+              {storeIds.length > 0
+                ? `${storeIds.length} loja(s) selecionada(s)`
+                : "Nenhuma loja selecionada"}
+            </span>
+          )}
         </label>
         <label className="flex items-center gap-2 px-1 pb-3 text-xs text-[hsl(0_0%_63.9%)] min-h-[44px]">
           <input
@@ -230,6 +273,26 @@ export default function HolidaySettings() {
           {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />} Adicionar
         </button>
       </div>
+
+      {!allStoresMode && storeIds.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mt-3">
+          {storeIds.map((id) => {
+            const st = stores.find((s) => s.id === id);
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setStoreIds((prev) => prev.filter((x) => x !== id))}
+                title="Remover loja da seleção"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-violet-500/15 text-violet-300 text-xs font-medium hover:bg-rose-500/15 hover:text-rose-300 transition-colors min-h-[32px]"
+              >
+                <Building2 className="w-3 h-3 shrink-0" /> <span className="truncate max-w-[180px]">{st?.name || id}</span>
+                <X className="w-3 h-3 shrink-0" />
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {message && <p className="text-xs text-[hsl(0_0%_63.9%)] mt-2">{message}</p>}
 
