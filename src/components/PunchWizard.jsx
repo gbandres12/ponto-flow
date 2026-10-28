@@ -8,9 +8,9 @@ import PunchCamera from "@/components/PunchCamera";
 import QrScanner from "@/components/QrScanner";
 import { nextPunchType, punchMeta, BTN_COLOR, CHIP_COLOR } from "@/lib/punchTypes";
 import { checkEpi } from "@/lib/epiCheck";
-import { punchWorkDate } from "@/lib/nightShift";
+import { isNightShiftStore, NIGHT_MORNING_CUTOFF_MIN } from "@/lib/nightShift";
 import { isAfternoonDay } from "@/lib/afternoonShift";
-import { zonedClockStr, zonedDateLabel, zonedDateStr, resolveStoreTz, zonedTimeStr, zonedTodayStr, loadAppTimezone } from "@/lib/timezone";
+import { zonedClockStr, zonedDateLabel, zonedDateStr, addDaysStr, resolveStoreTz, zonedTimeStr, zonedTodayStr, loadAppTimezone } from "@/lib/timezone";
 
 const STEPS = [
   { key: "qr", label: "QR Code" },
@@ -42,6 +42,9 @@ export default function PunchWizard() {
   const [now, setNow] = useState(new Date());
   const [empSearch, setEmpSearch] = useState("");
   const [todayRecords, setTodayRecords] = useState([]);
+  // Data da jornada que a próxima batida continuará — em lojas com turno
+  // noturno, batida de madrugada em jornada aberta continua na data de ontem.
+  const [journeyDate, setJourneyDate] = useState(null);
   const [loadingToday, setLoadingToday] = useState(false);
   // Aviso anti-confusão no quiosque compartilhado: se a última marcação do
   // funcionário foi há menos de 1 minuto, pede confirmação antes de registrar
@@ -153,7 +156,8 @@ export default function PunchWizard() {
       // Usa os dados embutidos no QR (id + nome) para nao depender do RLS da loja.
       const store = { id: sid, name: sn || "Loja" };
       const full = await base44.entities.Store.get(sid).catch(() => null);
-      if (full) store.name = full.name;
+      // Configuração completa da loja escaneada (turno noturno, fuso, EPI etc.)
+      if (full) Object.assign(store, full);
       setSelectedStore(store);
       // Carrega os cadastros das lojas acessíveis para resolver o fuso de cada uma.
       const allStores = await base44.entities.Store.list("name").catch(() => []);
@@ -174,20 +178,38 @@ export default function PunchWizard() {
         const allActive = await base44.entities.Employee.filter({ status: "active" });
         const emps = allActive;
         setEmployees(emps);
-        // Carrega as marcações de hoje para mostrar o próximo passo de cada
-        // funcionário — "hoje" no fuso da loja de cada um, que pode diferir
-        // do fuso padrão da operação.
-        const dates = [...new Set(emps.map((e) => zonedTodayStr(tzOf(e.store_id))))];
+        // Marcações de hoje para mostrar o próximo passo de cada funcionário —
+        // "hoje" no fuso da loja de cada um. Em loja com turno noturno, dentro
+        // da janela da madrugada, também carrega o dia anterior: quem tem
+        // jornada aberta de ontem continua nela (a batida é a saída de ontem).
+        const inWindow = (() => {
+          if (!isNightShiftStore(full)) return false;
+          const [h, m] = zonedTimeStr(new Date().toISOString(), resolveStoreTz(full)).split(":").map(Number);
+          return (h || 0) * 60 + (m || 0) < NIGHT_MORNING_CUTOFF_MIN;
+        })();
+        const dates = new Set(emps.map((e) => zonedTodayStr(tzOf(e.store_id))));
+        if (inWindow) {
+          emps.forEach((e) => dates.add(addDaysStr(zonedTodayStr(tzOf(e.store_id)), -1)));
+        }
         const batches = await Promise.all(
-          dates.map((d) => base44.entities.PunchRecord.filter({ work_date: d }).catch(() => []))
+          [...dates].map((d) => base44.entities.PunchRecord.filter({ work_date: d }).catch(() => []))
         );
+        const all = batches.flat();
         const map = {};
-        batches.flat().forEach((r) => {
-          if (!r.employee_id) return;
-          const emp = emps.find((e) => e.id === r.employee_id);
-          if (emp && r.work_date !== zonedTodayStr(tzOf(emp.store_id))) return;
-          if (!map[r.employee_id]) map[r.employee_id] = [];
-          map[r.employee_id].push(r);
+        emps.forEach((emp) => {
+          const tz = tzOf(emp.store_id);
+          const todayStr = zonedTodayStr(tz);
+          const todays = all.filter((r) => r.employee_id === emp.id && r.work_date === todayStr);
+          if (!inWindow) {
+            if (todays.length) map[emp.id] = todays;
+            return;
+          }
+          const yests = all.filter((r) => r.employee_id === emp.id && r.work_date === addDaysStr(todayStr, -1));
+          if (yests.length > 0 && nextPunchType(yests, twoPunchFor(emp, yests)) !== "entry") {
+            map[emp.id] = yests; // jornada aberta de ontem continua
+          } else if (todays.length) {
+            map[emp.id] = todays;
+          }
         });
         setEmpStatus(map);
       } catch {
@@ -226,6 +248,7 @@ export default function PunchWizard() {
     // Reset do historico do dia ANTES de carregar o novo funcionario,
     // evita calcular a proxima marcacao com dados do funcionario anterior.
     setTodayRecords([]);
+    setJourneyDate(null);
     setStoreLock(null);
     setBootsOk(false);
     setLoadingToday(true);
@@ -233,7 +256,7 @@ export default function PunchWizard() {
     const today = zonedTodayStr(tzOf(selectedStore.id));
     base44.entities.PunchRecord
       .filter({ work_date: today, employee_id: emp.id })
-      .then((recs) => {
+      .then(async (recs) => {
         // Trava por loja: qualquer marcação do dia em outra loja bloqueia a
         // continuidade da jornada aqui. Gerentes (Gerente, Sub Gerente,
         // Gerente de Loja, etc.) estão liberados: podem iniciar o dia em uma
@@ -245,7 +268,24 @@ export default function PunchWizard() {
           setSelectedEmployee(null);
           return;
         }
-        setTodayRecords(recs || []);
+        let journeyRecs = recs || [];
+        let jDate = today;
+        // Turno noturno: dentro da janela da madrugada (até 05:59), quem tem
+        // jornada aberta de ontem continua nela — a batida de agora é a
+        // saída (ou próxima marcação) da jornada de ontem, gravada em ontem.
+        const isNight = isNightShiftStore(storesMap[selectedStore.id] || null);
+        const [h, m] = zonedTimeStr(new Date().toISOString(), tzOf(selectedStore.id)).split(":").map(Number);
+        if (isNight && (h || 0) * 60 + (m || 0) < NIGHT_MORNING_CUTOFF_MIN) {
+          const yRecs = await base44.entities.PunchRecord
+            .filter({ work_date: addDaysStr(today, -1), employee_id: emp.id })
+            .catch(() => []);
+          if ((yRecs || []).length > 0 && nextPunchType(yRecs, twoPunchFor(emp, yRecs)) !== "entry") {
+            journeyRecs = yRecs;
+            jDate = addDaysStr(today, -1);
+          }
+        }
+        setJourneyDate(jDate);
+        setTodayRecords(journeyRecs);
         setStep("face");
       })
       .catch(() => {
@@ -294,10 +334,10 @@ export default function PunchWizard() {
         store_name: selectedStore.name,
         punch_type: punchType,
         timestamp: ts,
-        // Data de trabalho derivada do instante no fuso da LOJA do funcionário
-        // (próprio ou padrão da operação) — nunca da data UTC. Em lojas com
-        // turno noturno, batida de madrugada volta para a jornada anterior.
-        work_date: punchWorkDate(ts, selectedStore, tzOf(selectedEmployee.store_id)),
+        // Data de trabalho definida na seleção do funcionário: em lojas com
+        // turno noturno, a batida de madrugada em jornada aberta de ontem é
+        // gravada na data de ontem (journeyDate) — nunca como novo dia.
+        work_date: journeyDate || zonedTodayStr(tzOf(selectedStore.id)),
         latitude: coords.latitude,
         longitude: coords.longitude,
         location_accuracy: coords.accuracy,
