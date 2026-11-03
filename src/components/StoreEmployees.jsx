@@ -27,6 +27,7 @@ export default function StoreEmployees({ store, employees, onAdded }) {
   const [form, setForm] = useState(empty);
   const [saving, setSaving] = useState(false);
   const [users, setUsers] = useState([]);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     base44.entities.User.list("-created_date", 200).then(setUsers).catch(() => setUsers([]));
@@ -53,8 +54,11 @@ export default function StoreEmployees({ store, employees, onAdded }) {
       });
       setForm(empty);
       setShow(false);
+      setError("");
       onAdded?.();
-    } catch {}
+    } catch (err) {
+      setError(err?.message || "Não foi possível cadastrar. Verifique se você tem acesso a esta loja.");
+    }
     setSaving(false);
   }
 
@@ -65,7 +69,7 @@ export default function StoreEmployees({ store, employees, onAdded }) {
           <Users className="w-4 h-4 text-indigo-400" /> Funcionários ({list.length})
         </div>
         <button
-          onClick={() => { setForm(empty); setShow(true); }}
+          onClick={() => { setForm(empty); setError(""); setShow(true); }}
           className="flex items-center gap-1.5 text-xs font-medium text-indigo-400 hover:text-indigo-300 transition-colors"
         >
           <Plus className="w-3.5 h-3.5" /> Adicionar
@@ -104,6 +108,9 @@ export default function StoreEmployees({ store, employees, onAdded }) {
               </button>
             </div>
             <form onSubmit={submit} className="space-y-4">
+              {error && (
+                <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-400 text-sm">{error}</div>
+              )}
               <div className="grid sm:grid-cols-2 gap-4">
                 <Field label="Nome completo *">
                   <input required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} className={inputCls} />

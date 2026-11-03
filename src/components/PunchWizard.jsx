@@ -175,8 +175,18 @@ export default function PunchWizard() {
         // cadastrado em outra unidade do grupo consiga encontrar o próprio nome
         // e bater ponto onde está. A trava de jornada (storeLock) impede
         // concluir o dia em loja diferente da que começou.
-        const allActive = await base44.entities.Employee.filter({ status: "active" });
-        const emps = allActive;
+        // O quadro da LOJA vem do servidor (quem está cadastrado na loja sempre
+        // aparece no quiosque dela, independente das permissões do aparelho) e
+        // é somado aos funcionários acessíveis ao gestor de outras unidades.
+        const [allActive, roster] = await Promise.all([
+          base44.entities.Employee.filter({ status: "active" }).catch(() => []),
+          base44.functions.invoke("kioskRoster", { store_id: sid }).then((r) => r.data).catch(() => null),
+        ]);
+        const merged = new Map();
+        [...(allActive || []), ...((roster && roster.employees) || [])].forEach((e) => {
+          if (e && e.id) merged.set(e.id, e);
+        });
+        const emps = [...merged.values()];
         setEmployees(emps);
         // Marcações de hoje para mostrar o próximo passo de cada funcionário —
         // "hoje" no fuso da loja de cada um. Em loja com turno noturno, dentro
@@ -194,7 +204,11 @@ export default function PunchWizard() {
         const batches = await Promise.all(
           [...dates].map((d) => base44.entities.PunchRecord.filter({ work_date: d }).catch(() => []))
         );
-        const all = batches.flat();
+        const punchMap = new Map();
+        [...batches.flat(), ...((roster && roster.punches) || [])].forEach((r) => {
+          if (r && r.id) punchMap.set(r.id, r);
+        });
+        const all = [...punchMap.values()];
         const map = {};
         emps.forEach((emp) => {
           const tz = tzOf(emp.store_id);
@@ -252,36 +266,37 @@ export default function PunchWizard() {
     setStoreLock(null);
     setBootsOk(false);
     setLoadingToday(true);
-    // "Hoje" no fuso da loja escaneada (próprio ou padrão da operação).
-    const today = zonedTodayStr(tzOf(selectedStore.id));
-    base44.entities.PunchRecord
-      .filter({ work_date: today, employee_id: emp.id })
-      .then(async (recs) => {
+    // Marcações do funcionário vêm do servidor — não dependem das permissões do
+    // aparelho e já trazem a janela do turno noturno resolvida no fuso da loja.
+    base44.functions
+      .invoke("kioskRoster", { store_id: selectedStore.id, employee_id: emp.id })
+      .then((res) => {
+        const ctx = res.data || {};
+        const todayDate = ctx.window?.today || zonedTodayStr(tzOf(selectedStore.id));
+        const yDate = ctx.window?.yesterday || addDaysStr(todayDate, -1);
+        const all = ctx.punches || [];
+        const recs = all.filter((r) => r.work_date === todayDate);
         // Trava por loja: qualquer marcação do dia em outra loja bloqueia a
         // continuidade da jornada aqui. Gerentes (Gerente, Sub Gerente,
         // Gerente de Loja, etc.) estão liberados: podem iniciar o dia em uma
         // loja e continuar marcando ponto em outras lojas do grupo.
         const isManagerRole = (emp.role || "").toLowerCase().includes("gerente");
-        const other = isManagerRole ? null : (recs || []).find((r) => r.store_id && r.store_id !== selectedStore.id);
+        const other = isManagerRole ? null : recs.find((r) => r.store_id && r.store_id !== selectedStore.id);
         if (other) {
           setStoreLock({ employee: emp, storeName: other.store_name || "outra loja" });
           setSelectedEmployee(null);
           return;
         }
-        let journeyRecs = recs || [];
-        let jDate = today;
+        let journeyRecs = recs;
+        let jDate = todayDate;
         // Turno noturno: dentro da janela da madrugada (até 05:59), quem tem
         // jornada aberta de ontem continua nela — a batida de agora é a
         // saída (ou próxima marcação) da jornada de ontem, gravada em ontem.
-        const isNight = isNightShiftStore(storesMap[selectedStore.id] || null);
-        const [h, m] = zonedTimeStr(new Date().toISOString(), tzOf(selectedStore.id)).split(":").map(Number);
-        if (isNight && (h || 0) * 60 + (m || 0) < NIGHT_MORNING_CUTOFF_MIN) {
-          const yRecs = await base44.entities.PunchRecord
-            .filter({ work_date: addDaysStr(today, -1), employee_id: emp.id })
-            .catch(() => []);
-          if ((yRecs || []).length > 0 && nextPunchType(yRecs, twoPunchFor(emp, yRecs)) !== "entry") {
+        if (ctx.window?.inNightWindow) {
+          const yRecs = all.filter((r) => r.work_date === yDate);
+          if (yRecs.length > 0 && nextPunchType(yRecs, twoPunchFor(emp, yRecs)) !== "entry") {
             journeyRecs = yRecs;
-            jDate = addDaysStr(today, -1);
+            jDate = yDate;
           }
         }
         setJourneyDate(jDate);
