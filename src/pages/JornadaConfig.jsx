@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
+import { toast } from "@/components/ui/use-toast";
 import { Clock, Loader2, Check, Plus, X, Building2, RotateCcw, Save, Moon, Gift } from "lucide-react";
 import {
   WEEK_DAYS,
@@ -166,7 +167,13 @@ export default function JornadaConfig() {
       await base44.entities.Store.update(selectedStore.id, patch);
       setSaved(true);
       setTimeout(() => setSaved(false), 1800);
-    } catch {}
+    } catch (err) {
+      toast({
+        title: "Não foi possível salvar a jornada da loja",
+        description: err?.message || "Verifique se esta loja está vinculada ao seu usuário.",
+        variant: "destructive",
+      });
+    }
     setSaving(false);
   }
 

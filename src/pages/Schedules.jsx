@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
+import { toast } from "@/components/ui/use-toast";
 import { CalendarDays, Plus, X, Trash2, Loader2, Clock, Zap } from "lucide-react";
 
 const days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
@@ -83,7 +84,13 @@ export default function Schedules() {
       });
       setShowForm(false);
       await loadData();
-    } catch {}
+    } catch (err) {
+      toast({
+        title: "Não foi possível salvar a escala",
+        description: err?.message || "Verifique se a loja desse funcionário está liberada para você.",
+        variant: "destructive",
+      });
+    }
     setSubmitting(false);
   }
 
@@ -106,13 +113,27 @@ export default function Schedules() {
         }))
       );
       await loadData();
-    } catch {}
+    } catch (err) {
+      toast({
+        title: "Não foi possível aplicar a jornada padrão",
+        description: err?.message || "Verifique suas permissões nesta loja.",
+        variant: "destructive",
+      });
+    }
     setApplying(false);
   }
 
   async function remove(id) {
-    await base44.entities.WorkSchedule.delete(id);
-    await loadData();
+    try {
+      await base44.entities.WorkSchedule.delete(id);
+      await loadData();
+    } catch (err) {
+      toast({
+        title: "Não foi possível excluir este horário",
+        description: err?.message || "Verifique suas permissões nesta loja.",
+        variant: "destructive",
+      });
+    }
   }
 
   if (loading) {

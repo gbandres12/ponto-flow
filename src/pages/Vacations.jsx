@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
+import { toast } from "@/components/ui/use-toast";
 import { Plane, Plus, X, Check, Loader2, Calendar, Building2, Baby } from "lucide-react";
 import { VACATION_KINDS, kindLabel } from "@/lib/leaveKinds";
 
@@ -64,7 +65,13 @@ export default function Vacations() {
       setForm({ employee_id: "", kind: "ferias", start_date: "", end_date: "", notes: "" });
       setShowForm(false);
       load();
-    } catch {}
+    } catch (err) {
+      toast({
+        title: "Não foi possível salvar as férias/afastamento",
+        description: err?.message || "Verifique se a loja desse funcionário está liberada para você.",
+        variant: "destructive",
+      });
+    }
     setSaving(false);
   }
 
@@ -73,7 +80,13 @@ export default function Vacations() {
     try {
       await base44.entities.Vacation.update(id, { status });
       load();
-    } catch {}
+    } catch (err) {
+      toast({
+        title: "Não foi possível alterar o status",
+        description: err?.message || "Verifique suas permissões nesta loja.",
+        variant: "destructive",
+      });
+    }
     setActing(null);
   }
 

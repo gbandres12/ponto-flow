@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
+import { toast } from "@/components/ui/use-toast";
 import { useAuth } from "@/lib/AuthContext";
 import { Stethoscope, Plus, X, Check, Loader2, Calendar, Paperclip, ExternalLink, Clock, Trash2 } from "lucide-react";
 
@@ -35,7 +36,13 @@ export default function Absences() {
     try {
       await base44.entities.Absence.delete(id);
       load();
-    } catch {}
+    } catch (err) {
+      toast({
+        title: "Não foi possível apagar o atestado",
+        description: err?.message || "Verifique suas permissões nesta loja.",
+        variant: "destructive",
+      });
+    }
     setActing(null);
   }
 
@@ -74,7 +81,13 @@ export default function Absences() {
       setForm({ employee_id: "", date: "", type: "medical_certificate", hours_covered: 8, reason: "", file: null });
       setShowForm(false);
       load();
-    } catch {}
+    } catch (err) {
+      toast({
+        title: "Não foi possível salvar o atestado",
+        description: err?.message || "Verifique se a loja desse funcionário está liberada para você.",
+        variant: "destructive",
+      });
+    }
     setSaving(false);
   }
 
@@ -83,7 +96,13 @@ export default function Absences() {
     try {
       await base44.entities.Absence.update(id, { status });
       load();
-    } catch {}
+    } catch (err) {
+      toast({
+        title: "Não foi possível alterar o status",
+        description: err?.message || "Verifique suas permissões nesta loja.",
+        variant: "destructive",
+      });
+    }
     setActing(null);
   }
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
+import { toast } from "@/components/ui/use-toast";
 import { useAuth } from "@/lib/AuthContext";
 import { FileCheck, Clock, Check, X, Loader2, Plus } from "lucide-react";
 import { isoFromZonedInput, zonedDateTimeStr } from "@/lib/timezone";
@@ -39,7 +40,13 @@ export default function Adjustments() {
       setForm({ reason: "", requested_timestamp: "" });
       setShowForm(false);
       load();
-    } catch {}
+    } catch (err) {
+      toast({
+        title: "Não foi possível enviar a solicitação",
+        description: err?.message || "Tente novamente em instantes.",
+        variant: "destructive",
+      });
+    }
     setSubmitting(false);
   }
 

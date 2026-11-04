@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
+import { toast } from "@/components/ui/use-toast";
 import { useAuth } from "@/lib/AuthContext";
 import { Users, Clock, FileCheck, Building2, Check, X, Loader2, AlertCircle } from "lucide-react";
 import { buildDailyMap, overtimeMinutes } from "@/lib/timesheetExport";
@@ -80,7 +81,13 @@ export default function ManagerPanel() {
         manager_notes: status === "approved" ? "Aprovado no painel" : "Rejeitado no painel",
       });
       setPending((prev) => prev.filter((r) => r.id !== id));
-    } catch {}
+    } catch (err) {
+      toast({
+        title: "Não foi possível atualizar a solicitação",
+        description: err?.message || "Verifique suas permissões nesta loja.",
+        variant: "destructive",
+      });
+    }
     setActing(null);
   }
 
