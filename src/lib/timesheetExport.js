@@ -5,6 +5,7 @@ import { epiDayLabel } from "@/lib/epiCheck";
 import { reasonDisplay } from "@/lib/adjustmentReasons";
 import { zonedTimeStr, zonedToISO, addDaysStr, dowOfDateStr, resolveStoreTz } from "@/lib/timezone";
 import { nightShiftRate } from "@/lib/nightShift";
+import { partialAbsencePeriod, PARTIAL } from "@/lib/partialAbsence";
 
 // Hora exibida no fuso da loja do funcionário (fuso próprio ou padrão da operação).
 function fmtTime(ts, tz) {
@@ -257,6 +258,11 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
     // Saiu de manhã e não voltou à tarde: falta do turno da tarde, com as horas devendo.
     const missTarde = st && st.closed !== false && !st?.isHoliday ? afternoonMissMinutes(dp, store, dow, tz) : 0;
     if (missTarde > 0) faltaTardeMin += missTarde;
+    // Falta parcial (só exibição): presença em um período e nenhuma no outro,
+    // com a manhã/tarde dividida pelos horários de intervalo da escala.
+    const partial = st && st.closed !== false && !st?.isHoliday
+      ? partialAbsencePeriod({ punches: punchesByDay[dstr] || [], employee, store, dow, tz })
+      : null;
     const vals = {
       dia: String(parseInt(dstr.slice(8), 10)),
       e1: dp.entry ? fmtTime(dp.entry, tz) : "",
@@ -271,6 +277,10 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
         let text = st ? emptyDayLabel(st) : "";
         if (!text && st?.isHoliday) text = st.note ? `Feriado — ${st.note}` : "Feriado";
         if (!text && st && st.closed === false) text = "Em andamento";
+        if (!text && partial === "morning") text = PARTIAL.morning;
+        if (!text && partial === "afternoon") {
+          text = missTarde > 0 ? `${PARTIAL.afternoon} (${fmtDuration(missTarde)})` : PARTIAL.afternoon;
+        }
         if (!text && missTarde > 0) text = `Falta no turno da tarde (${fmtDuration(missTarde)})`;
         if (!text && isSunday) text = "Domingo";
         if (text) {

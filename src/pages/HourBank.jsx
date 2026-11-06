@@ -16,7 +16,8 @@ import PunchEditDialog from "@/components/PunchEditDialog";
 import PunchAddDialog from "@/components/PunchAddDialog";
 import { minToHHmm } from "@/lib/hourFormat";
 import { loadPunchesInRange } from "@/lib/loadPunches";
-import { resolveStoreTz, zonedTodayStr, zonedTimeStr } from "@/lib/timezone";
+import { resolveStoreTz, zonedTodayStr, zonedTimeStr, dowOfDateStr } from "@/lib/timezone";
+import { partialAbsencePeriod, partialAbsenceLabel } from "@/lib/partialAbsence";
 
 function todayStr() { return zonedTodayStr(); }
 function monthStr() { return zonedTodayStr().slice(0, 7); }
@@ -228,6 +229,17 @@ export default function HourBank() {
             const dayPunches = punches.filter((p) => p.employee_id === selected.emp.id && (p.work_date || (p.timestamp || "").slice(0, 10)) === d.date);
             const hasPunches = dayPunches.length > 0;
             const isOpen = expandedDate === d.date;
+            // Falta parcial (só exibição): o dia tem marcações em apenas um
+            // período (manhã ou tarde) da escala.
+            const partial = hasPunches
+              ? partialAbsencePeriod({
+                  punches: dayPunches,
+                  employee: selected.emp,
+                  store: selected.store,
+                  dow: dowOfDateStr(d.date),
+                  tz: selTz,
+                })
+              : null;
             return (
               <div key={d.date} className={isOpen ? "bg-[hsl(0_0%_10%)]" : ""}>
                 <div
@@ -249,6 +261,11 @@ export default function HourBank() {
                       )}
                       {d.compensatedMin > 0 && (
                         <span className="text-[10px] text-sky-400">abatido {minToHHmm(d.compensatedMin)}</span>
+                      )}
+                      {partial && (
+                        <span className="text-[10px] font-medium text-amber-400 flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/20">
+                          <AlertCircle className="w-3 h-3 shrink-0" /> {partialAbsenceLabel(partial)}
+                        </span>
                       )}
                     </div>
                   </div>
