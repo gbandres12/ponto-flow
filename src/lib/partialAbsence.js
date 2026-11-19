@@ -13,9 +13,10 @@ import { zonedTimeStr } from "@/lib/timezone";
 //    dividem manhã/tarde nem entram na presença do dia. Antes, lojas inteiras
 //    com turno noturno ficavam sem a marcação — o que escondia a falta da
 //    manhã de dias que só têm jornada diurna.
-//  - A fronteira entre manhã e tarde vem do intervalo da escala: dois turnos no
-//    dia (manhã + tarde) ou o intervalo do turno único (almoço). Sem escala
-//    definida, usa o meio-dia.
+//  - Manhã e tarde são os BLOCOS da escala do dia (dois turnos, ou o turno
+//    único dividido pelo intervalo do almoço; sem intervalo, meio-dia). Cada
+//    bloco conta como cumprido quando há batida dentro dele, com folga grande
+//    nas pontas do dia (chegar antes, sair depois) e folga curta no almoço.
 //  - Só marca quando há presença em um período e NENHUMA no outro.
 
 export const PARTIAL = {
@@ -24,9 +25,11 @@ export const PARTIAL = {
 };
 
 const FULL_DAY_MIN = 7 * 60; // jornada de dia inteiro (tolera 7h-8h)
-// Marcação pouco depois do fim do turno (saída batida como "almoço", por
-// exemplo) ainda pertence ao dia diurno.
-const WINDOW_SLACK_MIN = 90;
+// Folga nas pontas do dia: sair 1h30 depois do fim do turno continua sendo
+// presença naquele período.
+const OUTER_SLACK_MIN = 90;
+// Folga junto do almoço: volta adiantada / saída atrasada por poucos minutos.
+const INNER_SLACK_MIN = 15;
 
 function toMin(t) {
   if (!t) return null;
@@ -43,23 +46,44 @@ function dayShifts(store, dow) {
     .sort((a, b) => toMin(a.start) - toMin(b.start));
 }
 
-// Divisão manhã/tarde do dia, em minutos desde a meia-noite.
-function boundaryForDay(shifts) {
+// Blocos manhã/tarde do dia, em minutos desde a meia-noite.
+function periodsForDay(shifts) {
   if (shifts.length >= 2) {
-    const start = toMin(shifts[0].end);
-    const end = toMin(shifts[shifts.length - 1].start);
-    if (start != null && end != null && end > start) return { start, end };
+    const first = shifts[0];
+    const last = shifts[shifts.length - 1];
+    return {
+      morning: { start: toMin(first.start), end: toMin(first.end) },
+      afternoon: { start: toMin(last.start), end: toMin(last.end) },
+    };
   }
-  const sh = shifts[0] || {};
-  const start = toMin(sh.break_start);
-  const end = toMin(sh.break_end);
-  if (start != null && end != null && end > start) return { start, end };
-  return { start: 12 * 60, end: 13 * 60 };
+  const sh = shifts[0];
+  const bs = toMin(sh.break_start);
+  const be = toMin(sh.break_end);
+  if (bs != null && be != null && be > bs) {
+    return {
+      morning: { start: toMin(sh.start), end: bs },
+      afternoon: { start: be, end: toMin(sh.end) },
+    };
+  }
+  return {
+    morning: { start: toMin(sh.start), end: 12 * 60 },
+    afternoon: { start: 13 * 60, end: toMin(sh.end) },
+  };
+}
+
+// Presença no bloco: batida dentro do turno, com folga grande nas pontas do
+// dia (chegou antes, saiu depois) e folga curta junto do almoço — a volta do
+// almoço adiantada conta, mas quem só entrou à tarde não conta como presença
+// da manhã.
+function covered(mins, block, isMorning) {
+  const lo = block.start - (isMorning ? OUTER_SLACK_MIN : INNER_SLACK_MIN);
+  const hi = block.end + (isMorning ? INNER_SLACK_MIN : OUTER_SLACK_MIN);
+  return mins.some((n) => n >= lo && n <= hi);
 }
 
 // Retorna "morning" (faltou a manhã), "afternoon" (faltou a tarde) ou null.
 export function partialAbsencePeriod({ punches, employee, store, dow, tz }) {
-  if (!punches || punches.length === 0) return null;
+  if (!punches || punches.length < 2) return null;
   if (!employee || employee.two_punch) return null;
   if (expectedMinutesForDay(store, dow) < FULL_DAY_MIN) return null;
 
@@ -67,18 +91,11 @@ export function partialAbsencePeriod({ punches, employee, store, dow, tz }) {
   // Dia só com turno da madrugada: não há jornada diurna a comparar.
   if (shifts.length === 0) return null;
 
-  const winStart = toMin(shifts[0].start) - WINDOW_SLACK_MIN;
-  const winEnd = toMin(shifts[shifts.length - 1].end) + WINDOW_SLACK_MIN;
-  const mins = punches
-    .map((p) => toMin(zonedTimeStr(p.timestamp, tz)))
-    .filter((n) => n != null && n >= winStart && n <= winEnd);
-  // Nenhuma batida dentro da jornada diurna (só turno noturno): nada a marcar.
-  if (mins.length === 0) return null;
-
-  const { start, end } = boundaryForDay(shifts);
-  const morning = mins.some((n) => n < start);
-  const afternoon = mins.some((n) => n >= end);
-  // Presente nos dois períodos (dia completo) ou só dentro do intervalo: nada a marcar.
+  const mins = punches.map((p) => toMin(zonedTimeStr(p.timestamp, tz))).filter((n) => n != null);
+  const { morning: mBlock, afternoon: aBlock } = periodsForDay(shifts);
+  const morning = covered(mins, mBlock, true);
+  const afternoon = covered(mins, aBlock, false);
+  // Presente nos dois períodos (dia completo) ou em nenhum: nada a marcar.
   if (morning === afternoon) return null;
   return morning ? "afternoon" : "morning";
 }
