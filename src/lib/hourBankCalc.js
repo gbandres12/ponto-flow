@@ -1,4 +1,5 @@
 import { kindLabel } from "@/lib/leaveKinds";
+import { abonoWindow } from "@/lib/abonoWindow";
 import { applyNightCompensation } from "@/lib/nightCompensation";
 import { isNightShiftDay } from "@/lib/nightShift";
 import { addDaysStr, dowOfDateStr, lastDayOfMonthStr, resolveStoreTz, zonedDateStr, zonedTodayStr } from "@/lib/timezone";
@@ -13,6 +14,8 @@ import { addDaysStr, dowOfDateStr, lastDayOfMonthStr, resolveStoreTz, zonedDateS
 //  - Jornada esperada por dia vem de expectedMinutesForDay (weekly_schedule da loja,
 //    fallback daily_hours/works_saturday, fallback 480 min).
 //  - Férias e atestados cobrindo o dia => fora do cálculo (justificado, excluído do saldo).
+//  - Atestado/Declaração de Comparecimento PARCIAL (hours_covered < jornada do dia)
+//    => abona só as horas informadas; o restante da jornada fica devido (saldo negativo).
 //  - Ajuste avulso do gerente:
 //      kind "worked"            => conta como trabalhado (saldo = hours - esperado)
 //      kind "justified_absence" => fora do cálculo (excluído)
@@ -249,13 +252,31 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
     const dayPunches = empPunches.filter((p) => (p.work_date || (p.timestamp || "").slice(0, 10)) === ds);
 
     let status, workedMin = 0, balanceMin = 0, note = "";
+    // Abono parcial (Declaração de Comparecimento): vale só pelas horas
+    // informadas — o restante da jornada continua devido no banco.
+    let partialAbonoMin = 0, abonoStart = null, abonoEnd = null;
 
     if (vac) {
       status = DAY_STATUS.ferias;
       note = kindLabel(vac.kind);
     } else if (abs) {
-      status = DAY_STATUS.atestado;
       note = abs.reason || abs.type || "Atestado";
+      const declaredHours = Number(abs.hours_covered);
+      const abonoMin = Math.min(
+        expectedMin,
+        Math.round((declaredHours > 0 ? declaredHours : expectedMin / 60) * 60)
+      );
+      if (!expectedMin || abonoMin >= expectedMin) {
+        // Dia inteiro abonado: fora do saldo.
+        status = DAY_STATUS.atestado;
+      } else {
+        partialAbonoMin = abonoMin;
+        workedMin = dayPunches.length > 0 ? dayWorkedMinutes(dayPunches, isToday) : 0;
+        status = dayPunches.length > 0 ? DAY_STATUS.trabalhado : DAY_STATUS.atestado;
+        balanceMin = workedMin + abonoMin - expectedMin;
+        const win = abonoWindow({ store, dow, hoursMin: abonoMin });
+        if (win) { abonoStart = win.start; abonoEnd = win.end; }
+      }
     } else if (adj) {
       if (adj.kind === "worked") {
         workedMin = Math.round((Number(adj.hours) || 0) * 60);
@@ -305,7 +326,7 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
     const closed =
       status === DAY_STATUS.em_andamento
         ? false
-        : status === DAY_STATUS.trabalhado
+        : status === DAY_STATUS.trabalhado || partialAbonoMin > 0
           ? (isPast || hasExit)
           : true;
 
@@ -314,6 +335,7 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
       date: ds, weekday: dow, weekKey: weekStartKey(ds), isHoliday: !!holiday,
       status, workedMin, expectedMin, balanceMin, rawBalanceMin, closed,
       hours: workedMin / 60, balance: balanceMin / 60,
+      partialAbonoMin, abonoStart, abonoEnd,
       note,
     });
     ds = addDaysStr(ds, 1);
@@ -324,7 +346,8 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
   const nightCompensation = applyNightCompensation(days, store, punches, employee);
 
   const counted = days.filter((d) =>
-    [DAY_STATUS.trabalhado, DAY_STATUS.ajustado, DAY_STATUS.falta, DAY_STATUS.folga_debitada].includes(d.status) &&
+    ([DAY_STATUS.trabalhado, DAY_STATUS.ajustado, DAY_STATUS.falta, DAY_STATUS.folga_debitada].includes(d.status) ||
+      (d.partialAbonoMin || 0) > 0) &&
     d.closed
   );
   const balanceMinTotal = counted.reduce((s, d) => s + d.balanceMin, 0);

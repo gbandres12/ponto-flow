@@ -262,6 +262,11 @@ export default function HourBank() {
                       {d.compensatedMin > 0 && (
                         <span className="text-[10px] text-sky-400">abatido {minToHHmm(d.compensatedMin)}</span>
                       )}
+                      {d.partialAbonoMin > 0 && (
+                        <span className="text-[10px] font-medium text-sky-400 flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-sky-500/10 border border-sky-500/20">
+                          <FileText className="w-3 h-3 shrink-0" /> abono {minToHHmm(d.partialAbonoMin)}
+                        </span>
+                      )}
                       {partial && (
                         <span className="text-[10px] font-medium text-amber-400 flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/20">
                           <AlertCircle className="w-3 h-3 shrink-0" /> {partialAbsenceLabel(partial)}
@@ -278,8 +283,8 @@ export default function HourBank() {
                         <div className="text-sm font-medium tabular-nums">{minToHHmm(d.workedMin)}</div>
                         <div className={`text-[11px] tabular-nums ${d.balanceMin >= 0 ? "text-emerald-400" : "text-rose-400"}`}>{minToHHmm(d.balanceMin)}</div>
                       </>
-                    ) : d.status === "falta" ? (
-                      <div className="text-sm font-medium tabular-nums text-rose-400">{minToHHmm(d.balanceMin)}</div>
+                    ) : d.status === "falta" || d.partialAbonoMin > 0 ? (
+                      <div className={`text-sm font-medium tabular-nums ${d.balanceMin >= 0 ? "text-emerald-400" : "text-rose-400"}`}>{minToHHmm(d.balanceMin)}</div>
                     ) : (
                       <div className="text-xs text-[hsl(0_0%_45%)]">—</div>
                     )}

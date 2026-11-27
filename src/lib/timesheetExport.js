@@ -5,6 +5,7 @@ import { epiDayLabel } from "@/lib/epiCheck";
 import { reasonDisplay } from "@/lib/adjustmentReasons";
 import { zonedTimeStr, zonedToISO, addDaysStr, dowOfDateStr, resolveStoreTz } from "@/lib/timezone";
 import { nightShiftRate } from "@/lib/nightShift";
+import { dayCoverage } from "@/lib/abonoWindow";
 import { partialAbsencePeriod, PARTIAL } from "@/lib/partialAbsence";
 
 // Hora exibida no fuso da loja do funcionário (fuso próprio ou padrão da operação).
@@ -37,6 +38,24 @@ function emptyDayLabel(st) {
     case "falta": return "Falta";
     default: return "";
   }
+}
+
+// Declaração de Comparecimento com abono PARCIAL: mostra o intervalo abonado e
+// o restante da jornada que ficou devendo (o dia não é mais abonado inteiro).
+function partialAbonoLabel(st, store, dow) {
+  const win = st.abonoStart != null && st.abonoEnd != null
+    ? ` ${fmtDuration(st.abonoStart)}–${fmtDuration(st.abonoEnd)}`
+    : "";
+  const parts = [`${st.note || "Atestado"}${win} (${fmtDuration(st.partialAbonoMin)} abonadas)`];
+  const missing = Math.round((st.expectedMin || 0) - (st.workedMin || 0) - (st.partialAbonoMin || 0));
+  if (missing > 0) {
+    const cov = dayCoverage({ store, dow });
+    const gap = cov && st.abonoEnd != null && st.abonoEnd < cov.end
+      ? ` ${fmtDuration(st.abonoEnd)}–${fmtDuration(cov.end)}`
+      : "";
+    parts.push(`falta${gap} ${fmtDuration(missing)}`);
+  }
+  return parts.join(" · ");
 }
 
 function periodText(start, end) {
@@ -269,12 +288,14 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
       s1: dp.lunch_out ? fmtTime(dp.lunch_out, tz) : "",
       e2: dp.lunch_in ? fmtTime(dp.lunch_in, tz) : "",
       s2: dp.exit ? fmtTime(dp.exit, tz) : "",
-      he: st?.isHoliday ? "" : fmtDuration(balance),
+      // Dia com abono parcial: o saldo vem do motor (trabalhado + abonado - jornada).
+      he: st?.isHoliday ? "" : fmtDuration(st?.partialAbonoMin > 0 ? st.balanceMin : balance),
       epi: epiDayLabel(punchesByDay[dstr]),
     };
     cols.forEach((c, i) => {
       if (c.key === "ass") {
-        let text = st ? emptyDayLabel(st) : "";
+        let text = st?.partialAbonoMin > 0 ? partialAbonoLabel(st, store, dow) : "";
+        if (!text && st) text = emptyDayLabel(st);
         if (!text && st?.isHoliday) text = st.note ? `Feriado — ${st.note}` : "Feriado";
         if (!text && st && st.closed === false) text = "Em andamento";
         if (!text && partial === "morning") text = PARTIAL.morning;
