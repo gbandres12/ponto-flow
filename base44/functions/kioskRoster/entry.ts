@@ -105,7 +105,8 @@ export default async function (req) {
       return Response.json({ store: storeInfo, window, employees: [], punches: items.map(punchFields) });
     }
 
-    const [employeesRes, punchesRes] = await Promise.all([
+    const rotatingSince = addDaysStr(today, -90);
+    const [employeesRes, punchesRes, recentRes] = await Promise.all([
       base44.asServiceRole.entities.Employee.filter(
         { store_id: storeId, status: 'active' },
         { sort: 'full_name', limit: 200 }
@@ -114,12 +115,34 @@ export default async function (req) {
         { store_id: storeId, work_date: { $in: dates } },
         { sort: 'timestamp', limit: 1000 }
       ),
+      // Funcionários que revezam entre lojas do grupo: quem já bateu ponto
+      // nesta unidade nos últimos 90 dias entra na lista mesmo com o cadastro
+      // em outra loja. Antes a lista vinha só do cadastro, e o nome sumia
+      // justamente para quem trabalha em mais de uma loja.
+      base44.asServiceRole.entities.PunchRecord.filter(
+        { store_id: storeId, work_date: { $gte: rotatingSince } },
+        { sort: '-timestamp', limit: 2000 }
+      ),
     ]);
+
+    const roster = employeesRes.items || [];
+    const known = new Set(roster.map((e) => e.id));
+    const extraIds = [...new Set((recentRes.items || []).map((p) => p.employee_id))]
+      .filter((id) => id && !known.has(id));
+    let rotating = [];
+    if (extraIds.length) {
+      const extraRes = await base44.asServiceRole.entities.Employee
+        .filter({ id: { $in: extraIds }, status: 'active' }, { limit: 200 })
+        .catch(() => ({ items: [] }));
+      rotating = extraRes.items || [];
+    }
+    const allEmployees = [...roster, ...rotating]
+      .sort((a, b) => String(a.full_name || '').localeCompare(String(b.full_name || ''), 'pt-BR'));
 
     return Response.json({
       store: storeInfo,
       window,
-      employees: (employeesRes.items || []).map((e) => ({
+      employees: allEmployees.map((e) => ({
         id: e.id,
         full_name: e.full_name,
         role: e.role,

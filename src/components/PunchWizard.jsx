@@ -159,6 +159,10 @@ export default function PunchWizard() {
       // Configuração completa da loja escaneada (turno noturno, fuso, EPI etc.)
       if (full) Object.assign(store, full);
       setSelectedStore(store);
+      // A busca digitada pela pessoa anterior não pode continuar valendo: ela
+      // filtrava a lista da próxima leitura do QR e escondia nomes.
+      setEmpSearch("");
+      setStoreLock(null);
       // Carrega os cadastros das lojas acessíveis para resolver o fuso de cada uma.
       const allStores = await base44.entities.Store.list("name").catch(() => []);
       const tzMap = {};
