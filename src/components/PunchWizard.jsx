@@ -251,6 +251,7 @@ export default function PunchWizard() {
     setPhotoUrl(null);
     setResult(null);
     setTodayRecords([]);
+    setJourneyDate(null);
     setLoadingToday(false);
     setEmpStatus({});
     setStoreLock(null);
@@ -653,7 +654,7 @@ export default function PunchWizard() {
       {/* Action */}
       <button
         onClick={handlePunch}
-        disabled={submitting || loadingToday || !coords || !photoBlob || !scanned || !selectedStore || !selectedEmployee}
+        disabled={submitting || loadingToday || !coords || !photoBlob || !scanned || !selectedStore || !selectedEmployee || !!result?.success}
         className={`w-full flex items-center justify-center gap-2.5 py-4 rounded-2xl text-base font-semibold transition-all duration-200 text-white ${BTN_COLOR[meta.color]} disabled:opacity-40 disabled:cursor-not-allowed shadow-lg`}
       >
         {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : <meta.icon className="w-5 h-5" />}
