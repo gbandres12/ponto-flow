@@ -120,6 +120,9 @@ export default function PunchWizard() {
   // só aparecem para quem é vinculado a elas (ou admin), nunca no
   // quiosque de outras lojas.
   const [noQrStores, setNoQrStores] = useState([]);
+  // Câmera do QR só abre quando a pessoa pede: em lojas com ponto sem QR Code
+  // (ex.: CBA Mineração) a tela não pode parecer exigir o escaneamento.
+  const [showScanner, setShowScanner] = useState(false);
   useEffect(() => {
     Promise.all([
       base44.auth.me(),
@@ -255,6 +258,7 @@ export default function PunchWizard() {
     setLoadingToday(false);
     setEmpStatus({});
     setStoreLock(null);
+    setShowScanner(false);
     setStep("qr");
   }
 
@@ -452,18 +456,9 @@ export default function PunchWizard() {
         {step === "qr" && (
           <div className="space-y-4">
             <div className="flex items-center gap-2 text-white font-medium">
-              <QrCode className="w-4 h-4 text-indigo-400" /> Leitura do QR Code da loja
+              <QrCode className="w-4 h-4 text-indigo-400" />
+              {noQrStores.length > 0 && !showScanner ? "Selecione a loja" : "Leitura do QR Code da loja"}
             </div>
-            {!scanned && noQrStores.length > 0 && (
-              <div className="space-y-2">
-                <div className="text-xs text-[hsl(0_0%_63.9%)]">Pular o QR Code — selecione a loja:</div>
-                {noQrStores.map((s) => (
-                  <button key={s.id} onClick={() => openStore(s.id, s.name)} className="w-full flex items-center gap-3 rounded-xl border border-[hsl(0_0%_14.9%)] hover:border-indigo-500 hover:bg-indigo-500/5 px-4 py-3 min-h-[52px] text-left text-sm font-medium transition-all">
-                    <StoreIcon className="w-4 h-4 text-indigo-400 shrink-0" /> <span className="truncate">{s.name}</span>
-                  </button>
-                ))}
-              </div>
-            )}
             {scanned && selectedStore ? (
               <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-emerald-500/15 flex items-center justify-center"><CheckCircle2 className="w-5 h-5 text-emerald-400" /></div>
@@ -476,7 +471,37 @@ export default function PunchWizard() {
                 </button>
               </div>
             ) : (
-              <QrScanner onScan={handleQrScan} />
+              <>
+                {noQrStores.length > 0 && !showScanner && (
+                  <div className="space-y-2">
+                    <div className="text-xs text-[hsl(0_0%_63.9%)]">Lojas com ponto sem QR Code:</div>
+                    {noQrStores.map((s) => (
+                      <button key={s.id} onClick={() => openStore(s.id, s.name)} className="w-full flex items-center gap-3 rounded-xl border border-[hsl(0_0%_14.9%)] hover:border-indigo-500 hover:bg-indigo-500/5 px-4 py-3 min-h-[52px] text-left text-sm font-medium transition-all">
+                        <StoreIcon className="w-4 h-4 text-indigo-400 shrink-0" /> <span className="truncate">{s.name}</span>
+                      </button>
+                    ))}
+                    <button
+                      onClick={() => setShowScanner(true)}
+                      className="w-full flex items-center justify-center gap-2 rounded-xl border border-dashed border-[hsl(0_0%_14.9%)] px-4 py-3 min-h-[52px] text-xs text-[hsl(0_0%_63.9%)] hover:text-white hover:border-indigo-500 transition-all"
+                    >
+                      <QrCode className="w-4 h-4" /> Escanear QR Code de outra loja
+                    </button>
+                  </div>
+                )}
+                {(showScanner || noQrStores.length === 0) && (
+                  <>
+                    <QrScanner onScan={handleQrScan} />
+                    {showScanner && noQrStores.length > 0 && (
+                      <button
+                        onClick={() => setShowScanner(false)}
+                        className="w-full text-xs text-[hsl(0_0%_63.9%)] hover:text-white py-2 min-h-[44px]"
+                      >
+                        Voltar para a seleção de loja
+                      </button>
+                    )}
+                  </>
+                )}
+              </>
             )}
             {scanError && (
               <div className="flex items-center gap-1.5 text-xs text-rose-400"><AlertTriangle className="w-3.5 h-3.5" /> {scanError}</div>
