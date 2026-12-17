@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { toast } from "@/components/ui/use-toast";
 import { CalendarDays, Plus, X, Trash2, Loader2, Clock, Zap } from "lucide-react";
@@ -154,6 +155,9 @@ export default function Schedules() {
               {employees.map((e) => <option key={e.id} value={e.id}>{e.full_name}</option>)}
             </select>
           )}
+          <Link to="/escalas-em-massa" className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_10%)] transition-colors">
+            <CalendarDays className="w-4 h-4" /> Em massa
+          </Link>
           <button onClick={applyDefaultJourney} disabled={!empId || applying}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 text-white text-sm font-medium hover:bg-amber-400 disabled:opacity-50 transition-colors">
             {applying ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}

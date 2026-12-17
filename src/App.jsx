@@ -15,6 +15,7 @@ import Adjustments from '@/pages/Adjustments';
 import Schedules from '@/pages/Schedules';
 import Employees from '@/pages/Employees';
 import BulkSalary from '@/pages/BulkSalary';
+import BulkSchedules from '@/pages/BulkSchedules';
 import Onboarding from '@/pages/Onboarding';
 import Stores from '@/pages/Stores';
 import JornadaConfig from '@/pages/JornadaConfig';
@@ -66,6 +67,7 @@ const AuthenticatedApp = () => {
         <Route path="/banco-horas" element={<HourBank />} />
         <Route path="/ajustes" element={<Adjustments />} />
         <Route path="/escalas" element={<Schedules />} />
+        <Route path="/escalas-em-massa" element={<BulkSchedules />} />
         <Route path="/funcionarios" element={<Employees />} />
         <Route path="/salarios-em-massa" element={<BulkSalary />} />
         <Route path="/lojas" element={<Stores />} />

@@ -235,6 +235,12 @@ export default function JornadaConfig() {
         >
           <RotateCcw className="w-3.5 h-3.5" /> Aplicar padrão (seg-sex 8h + sábado manhã/tarde)
         </button>
+        <Link
+          to="/escalas-em-massa"
+          className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-xs font-medium text-[hsl(0_0%_63.9%)] hover:text-white hover:border-indigo-500/40 transition-colors min-h-[40px]"
+        >
+          <Building2 className="w-3.5 h-3.5" /> Aplicar em várias lojas
+        </Link>
       </div>
 
       <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/5 p-4 space-y-3">
