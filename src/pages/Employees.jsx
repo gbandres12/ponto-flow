@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { Users, Plus, X, Trash2, Pencil, Loader2, Building2, Search, FileText } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Users, Plus, X, Trash2, Pencil, Loader2, Building2, Search, FileText, Wallet } from "lucide-react";
 import { exportFrequencySheet } from "@/lib/timesheetExport";
 import SalaryFields from "@/components/SalaryFields";
 import DailyPayFields from "@/components/DailyPayFields";
@@ -199,12 +200,20 @@ export default function Employees() {
           <h1 className="text-2xl font-display font-semibold tracking-tight">Funcionários</h1>
           <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">Cadastro de colaboradores, salário e valor de horas.</p>
         </div>
-        <button
-          onClick={openCreate}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-500 text-white text-sm font-medium hover:bg-indigo-400 transition-colors"
-        >
-          <Plus className="w-4 h-4" /> Novo funcionário
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <Link
+            to="/salarios-em-massa"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_10%)] transition-colors"
+          >
+            <Wallet className="w-4 h-4" /> Salários em massa
+          </Link>
+          <button
+            onClick={openCreate}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-500 text-white text-sm font-medium hover:bg-indigo-400 transition-colors"
+          >
+            <Plus className="w-4 h-4" /> Novo funcionário
+          </button>
+        </div>
       </div>
 
       {/* Filters */}
