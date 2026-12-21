@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { loadAppTimezone } from "@/lib/timezone";
 
 const navItems = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true, managerOnly: true },
+  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/painel-gerente", label: "Painel do Gerente", icon: ShieldCheck, managerOnly: true },
   { to: "/indicadores", label: "Indicadores", icon: BarChart3, managerOnly: true },
   { to: "/clima", label: "Clima da Equipe", icon: Smile, managerOnly: true },
@@ -44,7 +44,7 @@ export default function Layout() {
 
   // Usuário sem tipo de conta definido ainda não fez onboarding (novo dono convidado)
   useEffect(() => {
-    const empAllowed = canViewHistory ? ["/ponto", "/historico"] : ["/ponto"];
+    const empAllowed = canViewHistory ? ["/", "/ponto", "/historico"] : ["/", "/ponto"];
     if (needsOnboarding && location.pathname !== "/onboarding") {
       navigate("/onboarding", { replace: true });
     } else if (isEmployee && !empAllowed.includes(location.pathname)) {
