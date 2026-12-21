@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { toast } from "@/components/ui/use-toast";
-import { Loader2, Check, Building2, AlertTriangle } from "lucide-react";
-import WeeklyGridEditor, { DAY_ORDER, defaultGrid, gridWeeklyMinutes } from "@/components/WeeklyGridEditor";
+import { Loader2, Check, Building2, AlertTriangle, Clock } from "lucide-react";
+import WeeklyGridEditor, { DAY_ORDER, defaultGrid, gridWeeklyMinutes, toMin } from "@/components/WeeklyGridEditor";
 import { WEEK_DAYS, shiftMinutes } from "@/lib/hourBankCalc";
 
 // Jornada semanal (meta de horas da loja) em massa: aplica a mesma grade de
@@ -13,6 +13,8 @@ export default function BulkStoreJourneys() {
   const [storeIds, setStoreIds] = useState([]);
   const [grid, setGrid] = useState(defaultGrid);
   const [saving, setSaving] = useState(false);
+  const [targetHours, setTargetHours] = useState("");
+  const [applyToEmployees, setApplyToEmployees] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -27,6 +29,40 @@ export default function BulkStoreJourneys() {
 
   function toggleStore(id) {
     setStoreIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  function addMinutesToTime(time, mins) {
+    const [h, m] = String(time).split(":").map(Number);
+    let total = (h || 0) * 60 + (m || 0) + mins;
+    total = ((total % 1440) + 1440) % 1440;
+    return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+  }
+
+  // Distribui a carga obrigatória da semana entre os dias marcados como
+  // trabalho, mantendo a entrada e o intervalo de almoço de cada dia.
+  function distributeHours(hours) {
+    const total = Number(hours);
+    const days = DAY_ORDER.filter((d) => grid[d].workday && grid[d].start && grid[d].end);
+    if (!total || total <= 0 || !days.length) {
+      toast({
+        title: "Não foi possível distribuir",
+        description: "Informe a carga semanal e marque ao menos um dia com entrada e saída.",
+        variant: "destructive",
+      });
+      return;
+    }
+    const dailyMin = Math.round((total * 60) / days.length);
+    const next = { ...grid };
+    days.forEach((d) => {
+      const cfg = grid[d];
+      let brk = 0;
+      if (cfg.break_start && cfg.break_end) {
+        brk = toMin(cfg.break_end) - toMin(cfg.break_start);
+        if (brk < 0) brk += 1440;
+      }
+      next[d] = { ...cfg, end: addMinutesToTime(cfg.start, dailyMin + brk) };
+    });
+    setGrid(next);
   }
 
   function buildSchedule() {
@@ -62,7 +98,8 @@ export default function BulkStoreJourneys() {
     const ok = confirm(
       `Aplicar esta jornada em ${storeIds.length} loja(s)?\n\n${names}\n\n` +
         `Carga semanal: ${Math.floor(weeklyMin / 60)}h${String(weeklyMin % 60).padStart(2, "0")}\n` +
-        `A jornada atual dessas lojas será substituída.`
+        `A jornada atual dessas lojas será substituída.` +
+        (applyToEmployees ? `\n\nAs escalas dos funcionários ativos dessas lojas também serão refeitas.` : "")
     );
     if (!ok) return;
     setSaving(true);
@@ -74,9 +111,50 @@ export default function BulkStoreJourneys() {
         works_saturday: !!schedule.saturday.workday,
       };
       await base44.entities.Store.bulkUpdate(storeIds.map((id) => ({ id, ...patch })));
+
+      // Opcional: replica a grade na escala dos funcionários ativos das lojas.
+      let empCount = 0;
+      if (applyToEmployees) {
+        const dayKeys = DAY_ORDER.filter((d) => grid[d].workday && grid[d].start && grid[d].end);
+        const emps = await base44.entities.Employee.filter({
+          status: "active",
+          store_id: { $in: storeIds },
+        });
+        const empIds = emps.map((e) => e.id);
+        if (empIds.length) {
+          await base44.entities.WorkSchedule.deleteMany({
+            employee_id: { $in: empIds },
+            day_of_week: { $in: dayKeys },
+          });
+          const weekly_hours = Math.round((weeklyMin / 60) * 10) / 10;
+          const records = [];
+          emps.forEach((emp) => {
+            dayKeys.forEach((d) => {
+              records.push({
+                employee_id: emp.id,
+                employee_name: emp.full_name,
+                store_id: emp.store_id,
+                day_of_week: d,
+                start_time: grid[d].start,
+                end_time: grid[d].end,
+                break_start: grid[d].break_start || "",
+                break_end: grid[d].break_end || "",
+                weekly_hours,
+              });
+            });
+          });
+          for (let i = 0; i < records.length; i += 400) {
+            await base44.entities.WorkSchedule.bulkCreate(records.slice(i, i + 400));
+          }
+          empCount = emps.length;
+        }
+      }
+
       toast({
         title: "Jornadas atualizadas",
-        description: `${storeIds.length} loja(s) · meta semanal de ${Math.floor(weeklyMin / 60)}h${String(weeklyMin % 60).padStart(2, "0")}.`,
+        description:
+          `${storeIds.length} loja(s) · meta semanal de ${Math.floor(weeklyMin / 60)}h${String(weeklyMin % 60).padStart(2, "0")}` +
+          (applyToEmployees ? ` · ${empCount} funcionário(s) com escala refeita.` : "."),
       });
     } catch (err) {
       toast({
@@ -133,6 +211,43 @@ export default function BulkStoreJourneys() {
         </div>
       </section>
 
+      {/* Horas obrigatórias da semana */}
+      <section className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-5 space-y-3">
+        <div className="flex items-center gap-2 text-sm font-medium">
+          <Clock className="w-4 h-4 text-indigo-400" /> Horas obrigatórias por semana
+        </div>
+        <p className="text-xs text-[hsl(0_0%_63.9%)] leading-relaxed">
+          Informe a carga semanal da loja (ex.: 42). O sistema distribui as horas entre os dias marcados como trabalho, mantendo o horário de entrada e o intervalo de almoço.
+        </p>
+        <div className="flex items-end gap-3 flex-wrap">
+          <label className="block">
+            <span className="block text-[10px] font-medium text-[hsl(0_0%_45%)] mb-1">Meta semanal (h)</span>
+            <input
+              type="number"
+              step="0.5"
+              min="1"
+              value={targetHours}
+              onChange={(e) => setTargetHours(e.target.value)}
+              placeholder="42"
+              className="w-28 px-3 py-2.5 rounded-xl bg-[hsl(0_0%_3.9%)] border border-[hsl(0_0%_14.9%)] text-sm tabular-nums focus:outline-none focus:border-indigo-500 min-h-[44px]"
+            />
+          </label>
+          <button
+            onClick={() => distributeHours(targetHours)}
+            disabled={!targetHours}
+            className="px-4 py-2.5 rounded-xl border border-indigo-500/40 text-indigo-300 text-sm font-medium hover:bg-indigo-500/10 disabled:opacity-40 disabled:cursor-not-allowed transition-colors min-h-[44px]"
+          >
+            Distribuir nos dias
+          </button>
+          <span className="text-xs text-[hsl(0_0%_63.9%)] pb-3">
+            Carga atual{" "}
+            <span className="text-indigo-300 font-medium tabular-nums">
+              {Math.floor(weeklyMin / 60)}h{String(weeklyMin % 60).padStart(2, "0")}
+            </span>
+          </span>
+        </div>
+      </section>
+
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <h2 className="text-sm font-medium">Jornada a aplicar</h2>
@@ -166,6 +281,21 @@ export default function BulkStoreJourneys() {
         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
         Aplica um turno por dia. Turno que cruza a meia-noite, turno noturno e bônus quinzenal continuam sendo ajustados na Jornada Semanal de cada loja.
       </div>
+
+      <label className="flex items-start gap-2.5 text-sm text-[hsl(0_0%_80%)] cursor-pointer select-none">
+        <input
+          type="checkbox"
+          checked={applyToEmployees}
+          onChange={(e) => setApplyToEmployees(e.target.checked)}
+          className="w-4 h-4 mt-0.5 accent-indigo-500 shrink-0"
+        />
+        <span>
+          Aplicar também na escala dos funcionários ativos destas lojas
+          <span className="block text-[11px] text-[hsl(0_0%_45%)]">
+            Substitui os dias trabalhados já configurados para cada pessoa.
+          </span>
+        </span>
+      </label>
 
       <button
         onClick={apply}
