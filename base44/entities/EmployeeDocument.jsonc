@@ -1,0 +1,136 @@
+{
+  "name": "EmployeeDocument",
+  "type": "object",
+  "properties": {
+    "employee_id": {
+      "type": "string"
+    },
+    "employee_name": {
+      "type": "string"
+    },
+    "employee_user_id": {
+      "type": "string",
+      "description": "Conta do funcion\u00e1rio (quando existe) \u2014 permite assinar pelo pr\u00f3prio celular"
+    },
+    "store_id": {
+      "type": "string"
+    },
+    "store_name": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "message": {
+      "type": "string",
+      "description": "Recado que aparece junto do aviso de assinatura"
+    },
+    "file_uri": {
+      "type": "string",
+      "description": "Arquivo do documento (armazenado de forma privada)"
+    },
+    "file_name": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "signed"
+      ],
+      "default": "pending",
+      "enumColors": [
+        "yellow",
+        "green"
+      ]
+    },
+    "signed_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "signed_name": {
+      "type": "string",
+      "description": "Nome digitado pelo funcion\u00e1rio no ato da assinatura"
+    },
+    "sent_by_name": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "employee_id",
+    "title"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "data.store_id": {
+            "$in": "{{user.data.store_ids}}"
+          }
+        },
+        {
+          "data.employee_user_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "create": {
+      "$or": [
+        {
+          "data.store_id": {
+            "$in": "{{user.data.store_ids}}"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "data.store_id": {
+            "$in": "{{user.data.store_ids}}"
+          }
+        },
+        {
+          "data.employee_user_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "data.store_id": {
+            "$in": "{{user.data.store_ids}}"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

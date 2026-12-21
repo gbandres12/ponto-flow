@@ -30,6 +30,7 @@ import Settings from '@/pages/Settings';
 import SheetImport from '@/pages/SheetImport';
 import OAuthConsent from '@/pages/OAuthConsent';
 import EpiPanel from '@/pages/EpiPanel';
+import Documents from '@/pages/Documents';
 // Add page imports here
 
 const AuthenticatedApp = () => {
@@ -82,6 +83,7 @@ const AuthenticatedApp = () => {
         <Route path="/configuracoes" element={<Settings />} />
         <Route path="/importar-folha" element={<SheetImport />} />
         <Route path="/epi" element={<EpiPanel />} />
+        <Route path="/documentos" element={<Documents />} />
       </Route>
       <Route path="*" element={<PageNotFound />} />
     </Routes>

@@ -5,12 +5,13 @@ import {
   UserCircle, RotateCcw, Camera, ArrowLeft, Search,
 } from "lucide-react";
 import PunchCamera from "@/components/PunchCamera";
+import EmployeeDocumentPrompt from "@/components/EmployeeDocumentPrompt";
 import QrScanner from "@/components/QrScanner";
 import { nextPunchType, punchMeta, BTN_COLOR, CHIP_COLOR } from "@/lib/punchTypes";
 import { checkEpi } from "@/lib/epiCheck";
 import { isNightShiftStore, NIGHT_MORNING_CUTOFF_MIN } from "@/lib/nightShift";
 import { isAfternoonDay } from "@/lib/afternoonShift";
-import { zonedClockStr, zonedDateLabel, zonedDateStr, addDaysStr, resolveStoreTz, zonedTimeStr, zonedTodayStr, loadAppTimezone } from "@/lib/timezone";
+import { zonedClockStr, zonedDateLabel, addDaysStr, resolveStoreTz, zonedTimeStr, zonedTodayStr, loadAppTimezone } from "@/lib/timezone";
 
 const STEPS = [
   { key: "qr", label: "QR Code" },
@@ -626,6 +627,11 @@ export default function PunchWizard() {
           </div>
         )}
       </div>
+
+      {/* Documento pendente de assinatura — aparece logo após a batida */}
+      {result?.success && selectedEmployee && (
+        <EmployeeDocumentPrompt employee={selectedEmployee} />
+      )}
 
       {/* Result */}
       {result?.error && (
