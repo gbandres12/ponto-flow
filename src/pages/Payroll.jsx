@@ -47,12 +47,13 @@ export default function Payroll() {
   const [vacations, setVacations] = useState([]);
   const [dayAdjustments, setDayAdjustments] = useState([]);
   const [holidays, setHolidays] = useState([]);
+  const [schedules, setSchedules] = useState([]);
   const [month, setMonth] = useState(() => zonedTodayStr().slice(0, 7));
 
   useEffect(() => {
     (async () => {
       try {
-        const [emps, sts, recs, abs, vac, adj, hol] = await Promise.all([
+        const [emps, sts, recs, abs, vac, adj, hol, wsc] = await Promise.all([
           base44.entities.Employee.list("-created_date", 500),
           base44.entities.Store.list("name"),
           base44.entities.PunchRecord.list("-timestamp", 2000),
@@ -60,6 +61,7 @@ export default function Payroll() {
           base44.entities.Vacation.list("-created_date", 1000).catch(() => []),
           base44.entities.DayAdjustment.list("-created_date", 2000).catch(() => []),
           base44.entities.Holiday.list("date", 1000).catch(() => []),
+          base44.entities.WorkSchedule.list("-created_date", 3000).catch(() => []),
         ]);
         setEmployees(emps);
         setStores(sts);
@@ -68,6 +70,7 @@ export default function Payroll() {
         setVacations(vac);
         setDayAdjustments(adj);
         setHolidays(hol);
+        setSchedules(wsc);
       } catch {}
       setLoading(false);
     })();
@@ -80,6 +83,7 @@ export default function Payroll() {
     // Horas extras a pagar = overtime trabalhado líquido da folga de compensação.
     const res = computeEmployeeDays({
       employee: emp, store, punches, absences, vacations, adjustments: dayAdjustments, holidays,
+      schedules: schedules.filter((s) => s.employee_id === emp.id),
       start: range.start, end: range.end, today: new Date(),
     });
     const extraMin = res.overtimePayableMin;
@@ -111,7 +115,7 @@ export default function Payroll() {
       daily: store?.daily_pay_mode ? computeDailyPay(emp, res.days) : null,
       pay_days: emp.pay_days,
     };
-  }), [employees, punches, absences, vacations, dayAdjustments, holidays, stores, range]);
+  }), [employees, punches, absences, vacations, dayAdjustments, holidays, schedules, stores, range]);
 
   const activeRows = rows
     .filter((r) => r.status !== "terminated")

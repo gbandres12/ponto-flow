@@ -62,6 +62,7 @@ export default function HourBank() {
   const [vacations, setVacations] = useState([]);
   const [adjustments, setAdjustments] = useState([]);
   const [holidays, setHolidays] = useState([]);
+  const [schedules, setSchedules] = useState([]);
 
   const [period, setPeriod] = useState("month");
   const [periodDate, setPeriodDate] = useState(monthStr());
@@ -81,7 +82,7 @@ export default function HourBank() {
       // Marcações do período selecionado — um mês cheio tem mais registros do
       // que um limite fixo, e os primeiros dias do mês ficavam de fora.
       const pr = periodRange(period, periodDate);
-      const [emps, sts, recs, abs, vac, adj, hol] = await Promise.all([
+      const [emps, sts, recs, abs, vac, adj, hol, wsc] = await Promise.all([
         base44.entities.Employee.list("-created_date", 500),
         base44.entities.Store.list("name"),
         loadPunchesInRange(pr.start, pr.end),
@@ -89,6 +90,7 @@ export default function HourBank() {
         base44.entities.Vacation.list("-created_date", 1000).catch(() => []),
         base44.entities.DayAdjustment.list("-created_date", 2000).catch(() => []),
         base44.entities.Holiday.list("date", 1000).catch(() => []),
+        base44.entities.WorkSchedule.list("-created_date", 3000).catch(() => []),
       ]);
       setEmployees(emps);
       setStores(sts);
@@ -97,6 +99,7 @@ export default function HourBank() {
       setVacations(vac);
       setAdjustments(adj);
       setHolidays(hol);
+      setSchedules(wsc);
       setLoadError(false);
     } catch {
       setLoadError(true);
@@ -115,13 +118,14 @@ export default function HourBank() {
         const store = stores.find((s) => s.id === emp.store_id);
         const res = computeEmployeeDays({
           employee: emp, store, punches, absences, vacations, adjustments, holidays,
+          schedules: schedules.filter((s) => s.employee_id === emp.id),
           start: range.start, end: range.end, today,
         });
         const incomplete = incompletePunchDaysForEmployee(punches, emp.id, range.start, range.end, !!emp.two_punch,
           (recs, d) => isAfternoonDay(recs, store, d, tzForStore(store)));
         return { emp, store, ...res, incomplete };
       });
-  }, [employees, punches, absences, vacations, adjustments, holidays, stores, range]);
+  }, [employees, punches, absences, vacations, adjustments, holidays, schedules, stores, range]);
 
   const filtered = summaries
     .filter((s) => storeFilter === "all" || s.emp.store_id === storeFilter)
@@ -163,6 +167,7 @@ export default function HourBank() {
       vacations: vacations.filter((v) => v.employee_id === s.emp.id),
       absences: absences.filter((a) => a.employee_id === s.emp.id),
       holidays,
+      schedules: schedules.filter((sc) => sc.employee_id === s.emp.id),
     });
   }
 

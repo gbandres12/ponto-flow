@@ -4,6 +4,7 @@ import { base44 } from "@/api/base44Client";
 import { toast } from "@/components/ui/use-toast";
 import { CalendarDays, Plus, X, Loader2, Clock, Zap, Building2 } from "lucide-react";
 import EmployeeWeekEditor from "@/components/EmployeeWeekEditor";
+import EmployeeMonthFolgas from "@/components/EmployeeMonthFolgas";
 
 const days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const dayLabels = { monday: "Segunda", tuesday: "Terça", wednesday: "Quarta", thursday: "Quinta", friday: "Sexta", saturday: "Sábado", sunday: "Domingo" };
@@ -90,6 +91,7 @@ export default function Schedules() {
   }, [storeId, employees]);
 
   const emp = employees.find((e) => e.id === empId) || null;
+  const store = stores.find((s) => s.id === storeId) || null;
   const empSchedules = schedules.filter((s) => s.employee_id === empId);
 
   // Total semanal do funcionario selecionado
@@ -300,6 +302,8 @@ export default function Schedules() {
             schedules={empSchedules}
             onChange={() => loadSchedules(storeId)}
           />
+
+          <EmployeeMonthFolgas employee={emp} store={store} schedules={empSchedules} />
         </>
       )}
     </div>

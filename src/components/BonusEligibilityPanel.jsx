@@ -48,12 +48,13 @@ export default function BonusEligibilityPanel() {
     (async () => {
       setLoading(true);
       try {
-        const [emps, punches, absences, dayAdj, holidays] = await Promise.all([
+        const [emps, punches, absences, dayAdj, holidays, allSch] = await Promise.all([
           base44.entities.Employee.list("-created_date", 500),
           base44.entities.PunchRecord.list("-timestamp", 2000),
           base44.entities.Absence.list("-created_date", 500),
           base44.entities.DayAdjustment.list("-created_date", 500),
           base44.entities.Holiday.list("date", 200),
+          base44.entities.WorkSchedule.list("-created_date", 3000).catch(() => []),
         ]);
         if (cancelled) return;
         const [y, m] = month.split("-").map(Number);
@@ -64,6 +65,7 @@ export default function BonusEligibilityPanel() {
           const res = computeEmployeeDays({
             employee: emp, store, punches, absences,
             vacations: [], adjustments: dayAdj, holidays,
+            schedules: allSch.filter((s) => s.employee_id === emp.id),
             start, end, today: new Date(),
           });
           const bonus = computeFortnightBonus(emp, res.days, punches, store, month);

@@ -11,8 +11,10 @@ import { addDaysStr, dowOfDateStr, lastDayOfMonthStr, resolveStoreTz, zonedDateS
 //
 // Regras:
 //  - Contam apenas dias passados até hoje (inclusive). Dias futuros do período são ignorados.
-//  - Jornada esperada por dia vem de expectedMinutesForDay (weekly_schedule da loja,
-//    fallback daily_hours/works_saturday, fallback 480 min).
+//  - Jornada esperada por dia vem da ESCALA DO FUNCIONÁRIO (WorkSchedule) quando
+//    ele tem dias cadastrados; dia sem escala cadastrada é folga. Sem escala
+//    nenhuma, cai no padrão da loja: expectedMinutesForDay (weekly_schedule da
+//    loja, fallback daily_hours/works_saturday, fallback 480 min).
 //  - Férias e atestados cobrindo o dia => fora do cálculo (justificado, excluído do saldo).
 //  - Atestado/Declaração de Comparecimento PARCIAL (hours_covered < jornada do dia)
 //    => abona só as horas informadas; o restante da jornada fica devido (saldo negativo).
@@ -21,6 +23,7 @@ import { addDaysStr, dowOfDateStr, lastDayOfMonthStr, resolveStoreTz, zonedDateS
 //      kind "justified_absence" => fora do cálculo (excluído)
 //      kind "ferias"            => fora do cálculo (excluído)
 //      kind "folga"             => debita a jornada esperada (folga_debitada)
+//      kind "folga_concedida"   => folga avulsa do mês: dia fora do cálculo (sem débito)
 //      kind "other"             => fora do cálculo (excluído)
 //  - Dia útil (seg-sex) sem marcação e sem justificativa => FALTA (-esperado).
 //  - Dia com marcações => trabalhado (saldo = trabalhado - esperado).
@@ -87,6 +90,22 @@ export function expectedMinutesForDay(store, dow) {
 // Horas esperadas (decimal) — legado.
 export function expectedHoursForDay(store, dow) {
   return expectedMinutesForDay(store, dow) / 60;
+}
+
+// Escala do FUNCIONÁRIO: quando ele tem dias cadastrados (WorkSchedule), ela
+// manda no lugar do padrão da loja — dia sem escala cadastrada é folga.
+export function employeeExpectedMinutesForDay(schedules, store, dow) {
+  const list = schedules || [];
+  if (!list.length) return expectedMinutesForDay(store, dow);
+  return list
+    .filter((s) => s.day_of_week === WEEK_DAYS[dow])
+    .reduce((sum, s) => sum + shiftMinutes(s), 0);
+}
+
+export function employeeWeeklyExpectedMinutes(schedules, store) {
+  let total = 0;
+  for (let dow = 0; dow < 7; dow++) total += employeeExpectedMinutesForDay(schedules, store, dow);
+  return total;
 }
 
 export function weeklyExpectedMinutes(store) {
@@ -222,7 +241,7 @@ export function findHoliday(holidays, dateStr, storeId) {
   ) || null;
 }
 
-export function computeEmployeeDays({ employee, store, punches, absences, vacations, adjustments, holidays = [], start, end, today = new Date() }) {
+export function computeEmployeeDays({ employee, store, punches, absences, vacations, adjustments, holidays = [], schedules = [], start, end, today = new Date() }) {
   const now = today instanceof Date ? today : new Date();
   // "Hoje" no fuso da LOJA do funcionário (fuso próprio ou padrão da operação).
   const todayStr = zonedDateStr(now, resolveStoreTz(store));
@@ -241,7 +260,7 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
     const dow = dowOfDateStr(ds);
     const holiday = findHoliday(holidays, ds, employee?.store_id);
     // Feriado: jornada esperada zero — ninguém é debitado por não trabalhar.
-    const expectedMin = holiday ? 0 : expectedMinutesForDay(store, dow);
+    let expectedMin = holiday ? 0 : employeeExpectedMinutesForDay(schedules, store, dow);
     const isWeekend = expectedMin <= 0;
     const isToday = ds === todayStr;
     const isPast = ds < todayStr;
@@ -290,6 +309,11 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
       } else if (adj.kind === "folga") {
         status = DAY_STATUS.folga_debitada;
         balanceMin = -expectedMin;
+        note = adj.reason || "Folga";
+      } else if (adj.kind === "folga_concedida") {
+        // Folga avulsa marcada no mês: o dia sai do cálculo, sem gerar dívida.
+        status = DAY_STATUS.folga;
+        expectedMin = 0;
         note = adj.reason || "Folga";
       } else if (adj.kind === "feriado") {
         status = DAY_STATUS.feriado;
@@ -399,7 +423,8 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
     workedDays, faltas, justificados, holidayWorkedMin,
     overtimeWorkedMin, weeklyCompensationMin, folgaDebitMin, overtimePayableMin, nightOvertimeMin,
     nightCompensation,
-    expected: weeklyExpectedHours(store), expectedMin: weeklyExpectedMinutes(store),
+    expected: employeeWeeklyExpectedMinutes(schedules, store) / 60,
+    expectedMin: employeeWeeklyExpectedMinutes(schedules, store),
   };
 }
 

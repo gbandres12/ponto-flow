@@ -25,6 +25,7 @@ export default function ManagerPanel() {
   const [vacations, setVacations] = useState([]);
   const [adjustments, setAdjustments] = useState([]);
   const [holidays, setHolidays] = useState([]);
+  const [schedules, setSchedules] = useState([]);
   const [actingIds, setActingIds] = useState([]);
 
   // As horas extras do painel usam o MESMO motor do Banco de Horas, apuradas
@@ -35,7 +36,7 @@ export default function ManagerPanel() {
   async function load() {
     setLoading(true);
     try {
-      const [emps, adj, sts, recs, abs, vac, dayAdj, hol] = await Promise.all([
+      const [emps, adj, sts, recs, abs, vac, dayAdj, hol, wsc] = await Promise.all([
         base44.entities.Employee.list("-created_date", 500),
         base44.entities.AdjustmentRequest.filter({ status: "pending" }),
         base44.entities.Store.list("name"),
@@ -44,6 +45,7 @@ export default function ManagerPanel() {
         base44.entities.Vacation.list("-created_date", 1000).catch(() => []),
         base44.entities.DayAdjustment.list("-created_date", 2000).catch(() => []),
         base44.entities.Holiday.list("date", 1000).catch(() => []),
+        base44.entities.WorkSchedule.list("-created_date", 3000).catch(() => []),
       ]);
       setEmployees(emps);
       setPending(adj);
@@ -53,6 +55,7 @@ export default function ManagerPanel() {
       setVacations(vac);
       setAdjustments(dayAdj);
       setHolidays(hol);
+      setSchedules(wsc);
     } catch (err) {
       toast({
         title: "Não foi possível carregar o painel",
@@ -74,11 +77,12 @@ export default function ManagerPanel() {
         const store = stores.find((s) => s.id === emp.store_id);
         const res = computeEmployeeDays({
           employee: emp, store, punches, absences, vacations, adjustments, holidays,
+          schedules: schedules.filter((s) => s.employee_id === emp.id),
           start: range.start, end: range.end, today: new Date(),
         });
         return sum + res.overtimePayableMin;
       }, 0);
-  }, [employees, stores, punches, absences, vacations, adjustments, holidays, range]);
+  }, [employees, stores, punches, absences, vacations, adjustments, holidays, schedules, range]);
 
   async function act(ids, status) {
     const list = Array.isArray(ids) ? ids : [ids];

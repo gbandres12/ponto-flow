@@ -25,6 +25,7 @@
         "justified_absence",
         "ferias",
         "folga",
+        "folga_concedida",
         "feriado",
         "other"
       ],

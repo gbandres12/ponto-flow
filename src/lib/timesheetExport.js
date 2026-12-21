@@ -151,7 +151,7 @@ function timeOnDate(dateStr, timeStr, tz) {
   return iso ? new Date(iso) : null;
 }
 
-export function exportFrequencySheet({ employee, store, start, end, punches, adjustments, vacations, absences, holidays }) {
+export function exportFrequencySheet({ employee, store, start, end, punches, adjustments, vacations, absences, holidays, schedules }) {
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
   // Todo o extrato usa o fuso da loja (próprio, ou o padrão da operação).
   const tz = resolveStoreTz(store);
@@ -184,7 +184,7 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
   const periodEnd = end;
   const { balance: periodBalance, balanceMin: periodBalanceMin, days: periodDays, holidayWorkedMin, overtimeWorkedMin, weeklyCompensationMin, folgaDebitMin, overtimePayableMin, nightOvertimeMin } = computeEmployeeDays({
     employee, store, punches, absences: absences || [], vacations: vacations || [], adjustments,
-    holidays: holidays || [], start: periodStart, end: periodEnd, today: new Date(),
+    holidays: holidays || [], schedules: schedules || [], start: periodStart, end: periodEnd, today: new Date(),
   });
   const dayStatus = {};
   periodDays.forEach((d) => { dayStatus[d.date] = d; });

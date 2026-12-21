@@ -30,6 +30,7 @@ const KINDS = [
   { k: "justified_absence", label: "Falta justificada", color: "sky" },
   { k: "ferias", label: "Férias", color: "indigo" },
   { k: "folga", label: "Folga", color: "amber" },
+  { k: "folga_concedida", label: "Folga concedida", color: "amber" },
   { k: "feriado", label: "Feriado", color: "violet" },
 ];
 
@@ -144,7 +145,7 @@ export default function DayJustifyDialog({ employee, store, date, existing, onCl
         </div>
 
         <div className="space-y-4">
-          <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             {KINDS.map((k) => (
               <button
                 key={k.k}
