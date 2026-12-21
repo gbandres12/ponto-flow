@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { Clock, LogIn, LogOut, Hourglass, FileCheck, MapPin, TrendingUp } from "lucide-react";
 import StatCard from "@/components/StatCard";
+import ScheduleReminderBanner from "@/components/ScheduleReminderBanner";
 import { punchMeta, CHIP_COLOR } from "@/lib/punchTypes";
 import { Link } from "react-router-dom";
 import { zonedTodayStr, zonedTimeStr } from "@/lib/timezone";
@@ -37,6 +38,8 @@ export default function Home() {
         <h1 className="text-2xl font-display font-semibold tracking-tight">Dashboard</h1>
         <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">Visão geral do seu controle de ponto.</p>
       </div>
+
+      <ScheduleReminderBanner />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard icon={LogIn} label="Entrada hoje" value={lastIn ? zonedTimeStr(lastIn.timestamp) : "—"} accent="emerald" />

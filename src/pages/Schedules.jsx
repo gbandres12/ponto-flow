@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { toast } from "@/components/ui/use-toast";
-import { CalendarDays, Plus, X, Loader2, Clock, Zap, Building2 } from "lucide-react";
+import { CalendarDays, Plus, X, Loader2, Clock, Zap, Building2, Printer } from "lucide-react";
 import EmployeeWeekEditor from "@/components/EmployeeWeekEditor";
 import EmployeeMonthFolgas from "@/components/EmployeeMonthFolgas";
 
@@ -161,6 +161,9 @@ export default function Schedules() {
           <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">Jornada semanal e base de cálculo de horas.</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <Link to={`/escala-folgas?store=${storeId}`} className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_10%)] transition-colors">
+            <Printer className="w-4 h-4" /> Imprimir folgas
+          </Link>
           <Link to="/escalas-em-massa" className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_10%)] transition-colors">
             <CalendarDays className="w-4 h-4" /> Em massa
           </Link>

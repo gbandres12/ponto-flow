@@ -106,3 +106,23 @@
     }
   }
 }
+
+/* ---------- Impressão ---------- */
+/* Folhas mensais (escala de folgas) saem em A4 paisagem, fundo branco,
+   sem menu lateral nem controles de tela. */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 8mm;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+  }
+
+  body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

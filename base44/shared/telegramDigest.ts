@@ -218,3 +218,59 @@ export async function resolveManagerScope(svc, cfg, globalTz = "America/Sao_Paul
   const withTz = (stores || []).find((s) => scopeIds.includes(s.id) && s.timezone);
   return { storeIds: scopeIds, tz: withTz ? storeTzOf(withTz, globalTz) : globalTz };
 }
+
+// ---------- Aviso de escala do próximo mês ----------
+
+const MONTHS_PT = [
+  "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+  "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+];
+
+function monthLabel(ym) {
+  const [y, m] = String(ym || "").split("-").map(Number);
+  if (!y || !m) return "";
+  return `${MONTHS_PT[m - 1]} de ${y}`;
+}
+
+function nextMonthYm(dateStr) {
+  const [y, m] = String(dateStr).split("-").map(Number);
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+}
+
+// Lojas com escala pendente: funcionário ativo sem escala semanal cadastrada ou
+// escala da loja não revisada no mês corrente. storeIds = null → todas as lojas.
+export function collectSchedulePending(stores, employees, schedules, storeIds, todayStr) {
+  const ym = String(todayStr).slice(0, 7);
+  const out = [];
+  (stores || []).forEach((store) => {
+    if (storeIds && !storeIds.includes(store.id)) return;
+    const active = (employees || []).filter(
+      (e) => e.store_id === store.id && (e.status || "active") === "active"
+    );
+    if (active.length === 0) return;
+    const missing = active.filter(
+      (e) => !(schedules || []).some((s) => s.employee_id === e.id && s.start_time && s.end_time)
+    );
+    const storeSchedules = (schedules || []).filter((s) => s.store_id === store.id);
+    const reviewed = storeSchedules.some(
+      (s) => String(s.updated_date || s.created_date || "").slice(0, 7) === ym
+    );
+    if (missing.length === 0 && reviewed) return;
+    out.push({ loja: store.name || store.id, sem_escala: missing.length, revisada: reviewed });
+  });
+  return out;
+}
+
+export function composeScheduleText(pending, dateStr) {
+  const target = monthLabel(nextMonthYm(dateStr));
+  if (!pending || pending.length === 0) {
+    return `📅 Escala de ${target}: tudo certo — todas as suas lojas com escala definida.`;
+  }
+  const blocks = pending.map((p) => {
+    const bits = [];
+    if (p.sem_escala > 0) bits.push(`${p.sem_escala} funcionário(s) sem escala definida`);
+    if (!p.revisada) bits.push("escala do mês ainda não revisada");
+    return `📍 ${p.loja}\n• ${bits.join(" e ")}`;
+  });
+  return `📅 Escala de ${target} pendente — ${pending.length} loja(s) para ajustar:\n\n${blocks.join("\n\n")}\n\nMonte a escala em Escalas, no Ponto Flow.`;
+}

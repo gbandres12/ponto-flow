@@ -32,6 +32,7 @@ import SheetImport from '@/pages/SheetImport';
 import OAuthConsent from '@/pages/OAuthConsent';
 import EpiPanel from '@/pages/EpiPanel';
 import Documents from '@/pages/Documents';
+import ScheduleFolgas from '@/pages/ScheduleFolgas';
 import Login from '@/pages/Login';
 import Register from '@/pages/Register';
 import ForgotPassword from '@/pages/ForgotPassword';
@@ -76,6 +77,7 @@ const AuthenticatedApp = () => {
         <Route path="/banco-horas" element={<HourBank />} />
         <Route path="/ajustes" element={<Adjustments />} />
         <Route path="/escalas" element={<Schedules />} />
+        <Route path="/escala-folgas" element={<ScheduleFolgas />} />
         <Route path="/escalas-em-massa" element={<BulkSchedules />} />
         <Route path="/funcionarios" element={<Employees />} />
         <Route path="/salarios-em-massa" element={<BulkSalary />} />

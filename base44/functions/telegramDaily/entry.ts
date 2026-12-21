@@ -5,6 +5,7 @@ import { zonedToday } from "../../shared/pontoFacts.ts";
 import {
   fmtDate, loadTimezone, loadDayData, collectAlerts, composeStructuredText,
   collectMonthReview, composeReviewText, resolveManagerScope,
+  collectSchedulePending, composeScheduleText,
 } from "../../shared/telegramDigest.ts";
 import { handleTelegramMessage } from "../../shared/telegramBot.ts";
 
@@ -23,9 +24,17 @@ import { handleTelegramMessage } from "../../shared/telegramBot.ts";
 // A composição das mensagens (formato fixo, sem IA) vive em shared/telegramDigest.ts;
 // as perguntas que o gestor faz ao robô são tratadas em shared/telegramBot.ts.
 
+async function loadSchedules(svc) {
+  try {
+    return await svc.entities.WorkSchedule.list("-created_date", 3000);
+  } catch {
+    return [];
+  }
+}
+
 // Apura e envia o resumo de um gestor. storeIds e tz vêm do escopo do gestor
 // (suas lojas e o fuso delas); cada loja usa seu fuso próprio no cálculo.
-async function runDigestForConfig(svc, cfg, data, tz, dateStr, hour, token, force, storeIds) {
+async function runDigestForConfig(svc, cfg, data, tz, dateStr, hour, token, force, storeIds, schedules = []) {
   const alerts = collectAlerts(cfg, data, dateStr, tz, storeIds);
   const text = composeStructuredText(alerts, hour, fmtDate(dateStr));
   const sent = await sendTelegramMessage(token, cfg.chat_id, text);
@@ -51,7 +60,22 @@ async function runDigestForConfig(svc, cfg, data, tz, dateStr, hour, token, forc
       }
     }
   }
-  return { sent: !!(sent && sent.ok), error: sent && !sent.ok ? sent.description || "falha no envio" : null, text, review };
+  // Aviso de escala do próximo mês: a partir do dia 20, uma vez por mês, avisa
+  // o gestor das lojas que ainda não têm a escala montada para o mês seguinte.
+  let schedule = null;
+  if (day >= 20 || force) {
+    if (force || cfg.schedule_sent_month !== ym) {
+      const pending = collectSchedulePending(data.stores, data.employees, schedules, storeIds, dateStr);
+      if (pending.length > 0 || force) {
+        schedule = composeScheduleText(pending, dateStr);
+        if (!force) {
+          await sendTelegramMessage(token, cfg.chat_id, schedule);
+          await svc.entities.TelegramAlert.update(cfg.id, { schedule_sent_month: ym });
+        }
+      }
+    }
+  }
+  return { sent: !!(sent && sent.ok), error: sent && !sent.ok ? sent.description || "falha no envio" : null, text, review, schedule };
 }
 
 export default async function (req) {
@@ -106,9 +130,10 @@ export default async function (req) {
       if (scope.skipped) return Response.json({ error: "Sem lojas vinculadas à sua conta." }, { status: 400 });
       const now = zonedToday(scope.tz);
       const data = await loadDayData(svc, now.date);
-      const r = await runDigestForConfig(svc, cfg, data, scope.tz, now.date, now.hour, token, true, scope.storeIds);
-      if (r.sent) return Response.json({ ok: true, message: r.text, review: r.review || null });
-      return Response.json({ ok: false, error: r.error || "Falha no envio.", message: r.text, review: r.review || null });
+      const schedules = await loadSchedules(svc);
+      const r = await runDigestForConfig(svc, cfg, data, scope.tz, now.date, now.hour, token, true, scope.storeIds, schedules);
+      if (r.sent) return Response.json({ ok: true, message: r.text, review: r.review || null, schedule: r.schedule || null });
+      return Response.json({ ok: false, error: r.error || "Falha no envio.", message: r.text, review: r.review || null, schedule: r.schedule || null });
     }
 
     if (action === "bot_simulate") {
@@ -150,11 +175,13 @@ export default async function (req) {
       }
     }
     const data = due.length > 0 ? await loadDayData(svc, due[0].now.date) : null;
+    // Escalas só são necessárias para o aviso de escala do próximo mês (dia 20+).
+    const schedules = due.some((d) => Number(d.now.date.slice(8, 10)) >= 20) ? await loadSchedules(svc) : [];
 
     const results = [];
     for (const d of due) {
       try {
-        results.push(await runDigestForConfig(svc, d.cfg, data, d.tz, d.now.date, d.now.hour, token, false, d.storeIds));
+        results.push(await runDigestForConfig(svc, d.cfg, data, d.tz, d.now.date, d.now.hour, token, false, d.storeIds, schedules));
       } catch (e) {
         results.push({ error: e.message });
       }

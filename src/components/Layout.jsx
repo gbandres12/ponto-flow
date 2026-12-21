@@ -58,9 +58,9 @@ export default function Layout() {
   useEffect(() => { loadAppTimezone(); }, []);
 
   return (
-    <div className="dark flex flex-col lg:flex-row min-h-screen bg-[hsl(0_0%_3.9%)] text-[hsl(0_0%_98%)] font-body">
+    <div className="dark flex flex-col lg:flex-row min-h-screen bg-[hsl(0_0%_3.9%)] text-[hsl(0_0%_98%)] font-body print:block print:bg-white print:min-h-0">
       {/* Mobile top bar */}
-      <div className="lg:hidden sticky top-0 z-40 flex items-center justify-between px-4 h-14 border-b border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_3.9%)]/80 backdrop-blur-xl">
+      <div className="lg:hidden sticky top-0 z-40 flex items-center justify-between px-4 h-14 border-b border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_3.9%)]/80 backdrop-blur-xl print:hidden">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center">
             <Clock className="w-4 h-4 text-white" />
@@ -78,7 +78,7 @@ export default function Layout() {
 
       {/* Sidebar */}
       <aside
-        className={`fixed lg:sticky top-0 left-0 z-30 h-screen h-[100dvh] w-64 shrink-0 flex flex-col overflow-hidden border-r border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_5%)] transition-transform duration-300 lg:translate-x-0 ${
+        className={`print:hidden fixed lg:sticky top-0 left-0 z-30 h-screen h-[100dvh] w-64 shrink-0 flex flex-col overflow-hidden border-r border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_5%)] transition-transform duration-300 lg:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -118,11 +118,11 @@ export default function Layout() {
 
       </aside>
 
-      {open && <div className="fixed inset-0 z-20 bg-black/60 lg:hidden" onClick={() => setOpen(false)} />}
+      {open && <div className="fixed inset-0 z-20 bg-black/60 lg:hidden print:hidden" onClick={() => setOpen(false)} />}
 
       {/* Content */}
       <main className="flex-1 min-w-0">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-10 py-8 lg:py-12">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-10 py-8 lg:py-12 print:max-w-none print:p-0">
           <ErrorBoundary resetKey={location.pathname}><Outlet /></ErrorBoundary>
         </div>
       </main>
