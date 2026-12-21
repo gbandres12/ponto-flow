@@ -2,7 +2,8 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { toast } from "@/components/ui/use-toast";
-import { CalendarDays, Plus, X, Trash2, Loader2, Clock, Zap, Building2 } from "lucide-react";
+import { CalendarDays, Plus, X, Loader2, Clock, Zap, Building2 } from "lucide-react";
+import EmployeeWeekEditor from "@/components/EmployeeWeekEditor";
 
 const days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const dayLabels = { monday: "Segunda", tuesday: "Terça", wednesday: "Quarta", thursday: "Quinta", friday: "Sexta", saturday: "Sábado", sunday: "Domingo" };
@@ -94,8 +95,6 @@ export default function Schedules() {
   // Total semanal do funcionario selecionado
   const weeklyTotal = empSchedules.reduce((acc, s) => acc + workMinutes(s), 0);
 
-  const byDay = days.map((d) => ({ day: d, items: empSchedules.filter((s) => s.day_of_week === d) }));
-
   async function submit() {
     if (!empId || !form.start_time || !form.end_time) return;
     setSubmitting(true);
@@ -146,19 +145,6 @@ export default function Schedules() {
       });
     }
     setApplying(false);
-  }
-
-  async function remove(id) {
-    try {
-      await base44.entities.WorkSchedule.delete(id);
-      await loadSchedules(storeId);
-    } catch (err) {
-      toast({
-        title: "Não foi possível excluir este horário",
-        description: err?.message || "Verifique suas permissões nesta loja.",
-        variant: "destructive",
-      });
-    }
   }
 
   if (loading) {
@@ -309,35 +295,11 @@ export default function Schedules() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {byDay.map(({ day, items }) => (
-              <div key={day} className={`rounded-2xl border p-5 ${items.length ? "border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)]" : "border-dashed border-[hsl(0_0%_14.9%)] bg-transparent"}`}>
-                <div className="flex items-center justify-between mb-3">
-                  <div className="text-sm font-medium">{dayLabels[day]}</div>
-                  {items.length > 0 && <span className="text-[11px] text-indigo-400 font-medium">{fmtHours(items.reduce((a, s) => a + workMinutes(s), 0))}</span>}
-                </div>
-                {items.length === 0 ? (
-                  <div className="text-xs text-[hsl(0_0%_45%)]">Folga</div>
-                ) : (
-                  <div className="space-y-2">
-                    {items.map((s) => (
-                      <div key={s.id} className="flex items-center justify-between">
-                        <div className="text-sm">
-                          <span className="tabular-nums">{s.start_time}</span>
-                          <span className="text-[hsl(0_0%_45%)] mx-1">→</span>
-                          <span className="tabular-nums">{s.end_time}</span>
-                          {s.break_start && s.break_end && <div className="text-[11px] text-[hsl(0_0%_63.9%)]">Almoço {s.break_start}–{s.break_end}</div>}
-                        </div>
-                        <button onClick={() => remove(s.id)} className="text-[hsl(0_0%_45%)] hover:text-rose-400 transition-colors p-1">
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+          <EmployeeWeekEditor
+            employee={emp}
+            schedules={empSchedules}
+            onChange={() => loadSchedules(storeId)}
+          />
         </>
       )}
     </div>
