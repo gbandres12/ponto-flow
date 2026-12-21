@@ -1,15 +1,20 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
-import { Loader2, Printer } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, Printer } from "lucide-react";
 import { employeeExpectedMinutesForDay } from "@/lib/hourBankCalc";
-import { dowOfDateStr, lastDayOfMonthStr, zonedTodayStr } from "@/lib/timezone";
+import { addDaysStr, dowOfDateStr, lastDayOfMonthStr, zonedTodayStr } from "@/lib/timezone";
 import { MONTHS_PT } from "@/lib/scheduleReminder";
 
 const DOW_LABELS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
 
-function pad(n) {
-  return String(n).padStart(2, "0");
+// Segunda-feira da semana que contém a data.
+function mondayOf(dateStr) {
+  return addDaysStr(dateStr, -((dowOfDateStr(dateStr) + 6) % 7));
+}
+
+function fmtDayMonth(dateStr) {
+  return `${dateStr.slice(8, 10)}/${dateStr.slice(5, 7)}`;
 }
 
 // Folha mensal de folgas — uma linha por semana, uma coluna por dia.
@@ -25,6 +30,8 @@ export default function ScheduleFolgas() {
   const [adjustments, setAdjustments] = useState([]);
   const [holidays, setHolidays] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [mode, setMode] = useState("month"); // "month" = mês inteiro · "week" = informe semanal
+  const [weekStart, setWeekStart] = useState(() => mondayOf(zonedTodayStr()));
 
   useEffect(() => {
     (async () => {
@@ -37,14 +44,20 @@ export default function ScheduleFolgas() {
     })();
   }, []);
 
+  // Período da folha: o mês inteiro ou a semana escolhida (informe semanal).
+  const period = useMemo(() => {
+    if (mode === "week") return { start: weekStart, end: addDaysStr(weekStart, 6) };
+    if (!month) return null;
+    const [y, m] = month.split("-").map(Number);
+    return { start: `${month}-01`, end: lastDayOfMonthStr(y, m) };
+  }, [mode, weekStart, month]);
+
   useEffect(() => {
-    if (!storeId || !month) return undefined;
+    if (!storeId || !period) return undefined;
     let cancelled = false;
     (async () => {
       setLoading(true);
-      const [y, m] = month.split("-").map(Number);
-      const start = `${month}-01`;
-      const end = lastDayOfMonthStr(y, m);
+      const { start, end } = period;
       try {
         const [emps, sch, adj, hol] = await Promise.all([
           base44.entities.Employee.filter({ store_id: storeId, status: "active" }, { limit: 500 }),
@@ -69,41 +82,56 @@ export default function ScheduleFolgas() {
     return () => {
       cancelled = true;
     };
-  }, [storeId, month]);
+  }, [storeId, period?.start, period?.end]);
 
   const store = stores.find((s) => s.id === storeId) || null;
 
+  function switchMode(next) {
+    if (next === "week") {
+      const today = zonedTodayStr();
+      const base = month && today.slice(0, 7) === month ? today : month ? `${month}-01` : today;
+      setWeekStart(mondayOf(base));
+    }
+    setMode(next);
+  }
+
   const sheet = useMemo(() => {
-    if (!month) return { weeks: [], folgasByDate: {}, total: 0 };
-    const [y, m] = month.split("-").map(Number);
-    const last = Number(lastDayOfMonthStr(y, m).slice(8, 10));
-    const offset = (dowOfDateStr(`${month}-01`) + 6) % 7; // segunda = 0
+    if (!period) return { weeks: [], folgasByDate: {}, total: 0 };
+    const cells = [];
+    if (mode === "week") {
+      // Informe semanal: uma linha com os 7 dias da semana escolhida.
+      for (let i = 0; i < 7; i++) cells.push(addDaysStr(period.start, i));
+    } else {
+      const offset = (dowOfDateStr(period.start) + 6) % 7; // segunda = 0
+      for (let i = 0; i < offset; i++) cells.push(null);
+      let ds = period.start;
+      while (ds <= period.end) {
+        cells.push(ds);
+        ds = addDaysStr(ds, 1);
+      }
+      while (cells.length % 7 !== 0) cells.push(null);
+    }
+
     const folgasByDate = {};
     let total = 0;
-
+    const dateList = cells.filter(Boolean);
     employees.forEach((emp) => {
       const empSch = schedules.filter((s) => s.employee_id === emp.id);
       const granted = adjustments.filter((a) => a.employee_id === emp.id);
-      for (let d = 1; d <= last; d++) {
-        const dateStr = `${month}-${pad(d)}`;
+      dateList.forEach((dateStr) => {
         const dow = dowOfDateStr(dateStr);
         const expected = employeeExpectedMinutesForDay(empSch, store, dow);
         const isFolga = expected === 0 || granted.some((a) => a.date === dateStr);
-        if (!isFolga) continue;
+        if (!isFolga) return;
         (folgasByDate[dateStr] = folgasByDate[dateStr] || []).push(emp.full_name);
         total += 1;
-      }
+      });
     });
-
-    const cells = [];
-    for (let i = 0; i < offset; i++) cells.push(null);
-    for (let d = 1; d <= last; d++) cells.push(`${month}-${pad(d)}`);
-    while (cells.length % 7 !== 0) cells.push(null);
 
     const weeks = [];
     for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
     return { weeks, folgasByDate, total };
-  }, [month, employees, schedules, adjustments, store]);
+  }, [period, mode, employees, schedules, adjustments, store]);
 
   const holidayOf = (dateStr) =>
     holidays.find(
@@ -137,17 +165,62 @@ export default function ScheduleFolgas() {
           </select>
         </div>
         <div>
-          <label className="text-[11px] uppercase tracking-wider text-[hsl(0_0%_55%)]">Mês</label>
-          <input
-            type="month"
-            value={month}
-            onChange={(e) => {
-              setMonth(e.target.value);
-              setParams({ store: storeId, month: e.target.value });
-            }}
-            className="mt-1 w-full rounded-xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_3.9%)] px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none min-h-[44px]"
-          />
+          <label className="text-[11px] uppercase tracking-wider text-[hsl(0_0%_55%)]">Período</label>
+          <div className="mt-1 flex rounded-xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_3.9%)] p-0.5">
+            {[
+              { k: "month", label: "Mês" },
+              { k: "week", label: "Semana" },
+            ].map((p) => (
+              <button
+                key={p.k}
+                onClick={() => switchMode(p.k)}
+                className={`min-h-[40px] px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
+                  mode === p.k ? "bg-indigo-500 text-white" : "text-[hsl(0_0%_63.9%)] hover:text-white"
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
         </div>
+
+        {mode === "month" ? (
+          <div>
+            <label className="text-[11px] uppercase tracking-wider text-[hsl(0_0%_55%)]">Mês</label>
+            <input
+              type="month"
+              value={month}
+              onChange={(e) => {
+                setMonth(e.target.value);
+                setParams({ store: storeId, month: e.target.value });
+              }}
+              className="mt-1 w-full rounded-xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_3.9%)] px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none min-h-[44px]"
+            />
+          </div>
+        ) : (
+          <div>
+            <label className="text-[11px] uppercase tracking-wider text-[hsl(0_0%_55%)]">Semana</label>
+            <div className="mt-1 flex items-center gap-1 rounded-xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_3.9%)] px-1 py-1">
+              <button
+                onClick={() => setWeekStart(addDaysStr(weekStart, -7))}
+                title="Semana anterior"
+                className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-[hsl(0_0%_14.9%)]"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <span className="min-w-[128px] text-center text-sm tabular-nums">
+                {fmtDayMonth(weekStart)} a {fmtDayMonth(addDaysStr(weekStart, 6))}
+              </span>
+              <button
+                onClick={() => setWeekStart(addDaysStr(weekStart, 7))}
+                title="Próxima semana"
+                className="flex h-9 w-9 items-center justify-center rounded-lg hover:bg-[hsl(0_0%_14.9%)]"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
         <button
           onClick={() => window.print()}
           disabled={!store || loading}
@@ -171,7 +244,7 @@ export default function ScheduleFolgas() {
           <header className="flex flex-wrap items-end justify-between gap-3 border-b-2 border-neutral-900 pb-3">
             <div className="min-w-0">
               <div className="text-[10px] font-semibold uppercase tracking-[0.22em] text-neutral-500">
-                Escala de folgas
+                {mode === "week" ? "Informe semanal de folgas" : "Escala de folgas"}
               </div>
               <h1 className="font-display text-2xl font-semibold leading-tight text-neutral-900">
                 {store.name}
@@ -179,9 +252,13 @@ export default function ScheduleFolgas() {
             </div>
             <div className="text-right">
               <div className="font-display text-xl font-semibold capitalize leading-tight text-neutral-900">
-                {MONTHS_PT[(m || 1) - 1]}
+                {mode === "week"
+                  ? `${fmtDayMonth(weekStart)} a ${fmtDayMonth(addDaysStr(weekStart, 6))}`
+                  : MONTHS_PT[(m || 1) - 1]}
               </div>
-              <div className="text-xs tabular-nums text-neutral-500">{y}</div>
+              <div className="text-xs tabular-nums text-neutral-500">
+                {mode === "week" ? addDaysStr(weekStart, 6).slice(0, 4) : y}
+              </div>
             </div>
           </header>
 
@@ -210,7 +287,7 @@ export default function ScheduleFolgas() {
                     return (
                       <td
                         key={di}
-                        className={`h-[92px] w-[14.28%] border border-neutral-300 p-1.5 align-top ${
+                        className={`${mode === "week" ? "h-[150px]" : "h-[92px]"} w-[14.28%] border border-neutral-300 p-1.5 align-top ${
                           dateStr ? "bg-white" : "bg-neutral-50"
                         } ${di === 6 && dateStr ? "bg-rose-50/40" : ""}`}
                       >
@@ -257,7 +334,7 @@ export default function ScheduleFolgas() {
                 Domingos destacados em vermelho · feriados em âmbar.
               </div>
               <div>
-                {employees.length} funcionário(s) · {sheet.total} folga(s) no mês
+                {employees.length} funcionário(s) · {sheet.total} folga(s) {mode === "week" ? "na semana" : "no mês"}
               </div>
             </div>
             <div className="tabular-nums">
