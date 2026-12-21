@@ -3,6 +3,7 @@ import { base44 } from "@/api/base44Client";
 import { Building2, Loader2, MessageSquare, Smile } from "lucide-react";
 import { MOODS, moodMeta } from "@/lib/mood";
 import { addDaysStr, zonedTodayStr } from "@/lib/timezone";
+import MoodMascot from "@/components/MoodMascot";
 import MoodTrendChart from "@/components/MoodTrendChart";
 import MoodAlertList from "@/components/MoodAlertList";
 
@@ -116,7 +117,7 @@ export default function MoodPanel() {
         <div className={cardCls}>
           <div className="text-xs text-[hsl(0_0%_63.9%)] uppercase tracking-wider">Humor médio</div>
           <div className="flex items-center gap-2 mt-1">
-            <span className="text-3xl">{avgMeta?.emoji || "—"}</span>
+            <MoodMascot mood={avgMeta?.key} className="w-14 h-12 shrink-0" />
             <span className="text-3xl font-display font-semibold tracking-tight tabular-nums">
               {data.avg ? data.avg.toFixed(1) : "—"}
             </span>

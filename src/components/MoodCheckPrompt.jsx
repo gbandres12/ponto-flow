@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { toast } from "@/components/ui/use-toast";
-import { Check, Loader2, Smile, X } from "lucide-react";
-import { MOODS, MOOD_REASONS, moodMeta } from "@/lib/mood";
+import { Check, Loader2, X } from "lucide-react";
+import { INVITE_VERSE, MOODS, MOOD_REASONS, moodMeta } from "@/lib/mood";
+import MoodMascot from "@/components/MoodMascot";
 import { resolveStoreTz, zonedDateStr } from "@/lib/timezone";
 
 const QUESTIONS = {
@@ -90,13 +91,12 @@ export default function MoodCheckPrompt({ employee, store, punchType }) {
   if (!show || loading || already || dismissed) return null;
 
   const meta = saved ? moodMeta(saved.mood) : null;
+  const verse = meta?.verse || INVITE_VERSE;
 
   return (
     <div className="rounded-2xl border border-sky-500/40 bg-sky-500/5 p-4 space-y-3">
       <div className="flex items-start gap-3">
-        <div className="w-10 h-10 rounded-xl bg-sky-500/15 flex items-center justify-center shrink-0">
-          <Smile className="w-5 h-5 text-sky-400" />
-        </div>
+        <MoodMascot mood={saved?.mood || "invite"} className="w-[78px] h-[72px] shrink-0 -mt-1" />
         <div className="min-w-0 flex-1">
           <div className="text-sm font-medium text-sky-200">
             {saved ? "Registrado — obrigado!" : QUESTIONS[punchType]}
@@ -105,6 +105,10 @@ export default function MoodCheckPrompt({ employee, store, punchType }) {
             {saved
               ? "Sua resposta ajuda a loja a cuidar melhor da equipe."
               : "Um toque só. É opcional e não interfere no ponto."}
+          </p>
+          <p className="mt-2 text-[11px] leading-relaxed italic text-sky-100/70">
+            “{verse.text}”
+            <span className="not-italic text-sky-300/80"> — {verse.ref}</span>
           </p>
         </div>
         <button
