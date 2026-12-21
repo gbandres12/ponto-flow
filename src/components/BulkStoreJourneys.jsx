@@ -141,6 +141,17 @@ export default function BulkStoreJourneys() {
               Carga semanal <span className="text-indigo-300 font-medium tabular-nums">{Math.floor(weeklyMin / 60)}h{String(weeklyMin % 60).padStart(2, "0")}</span>
             </span>
             <button
+              onClick={() => {
+                const base = defaultGrid();
+                base.saturday = { workday: false, start: "", end: "", break_start: "", break_end: "" };
+                base.sunday = { workday: false, start: "", end: "", break_start: "", break_end: "" };
+                setGrid(base);
+              }}
+              className="text-xs font-medium text-violet-300 hover:text-violet-200 px-2 py-1.5 rounded-lg hover:bg-violet-500/10"
+            >
+              5x2 (seg–sex)
+            </button>
+            <button
               onClick={() => setGrid(defaultGrid())}
               className="text-xs text-[hsl(0_0%_63.9%)] hover:text-white px-2 py-1.5 rounded-lg hover:bg-[hsl(0_0%_10%)]"
             >
@@ -162,7 +173,7 @@ export default function BulkStoreJourneys() {
         className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-indigo-500 text-white text-sm font-semibold hover:bg-indigo-400 disabled:opacity-40 disabled:cursor-not-allowed transition-colors min-h-[48px]"
       >
         {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-        {saving ? "Aplicando..." : `Aplicar a ${storeIds.length} loja(s)`}
+        {saving ? "Aplicando..." : `Aplicar jornadas em massa (${storeIds.length} loja(s))`}
       </button>
     </div>
   );

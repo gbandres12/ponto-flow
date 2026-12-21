@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
-import { Building2, Plus, X, Trash2, Loader2, FileText, MapPin, Clock, Pencil, Globe } from "lucide-react";
+import { Building2, Plus, X, Trash2, Loader2, FileText, MapPin, Clock, Pencil, Globe, CalendarDays } from "lucide-react";
 import { Link } from "react-router-dom";
 import { COMMON_TIMEZONES, getAppTimezone } from "@/lib/timezone";
 import StoreQR from "@/components/StoreQR";
@@ -101,17 +101,25 @@ export default function Stores() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <h1 className="text-2xl font-display font-semibold tracking-tight">Lojas</h1>
           <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">Cadastre suas empresas e gere o QR Code de cada loja para o ponto.</p>
         </div>
-        <button
-          onClick={openCreate}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-500 text-white text-sm font-medium hover:bg-indigo-400 transition-colors"
-        >
-          <Plus className="w-4 h-4" /> Nova loja
-        </button>
+        <div className="flex items-center gap-2">
+          <Link
+            to="/escalas-em-massa?aba=lojas"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_10%)] transition-colors min-h-[44px]"
+          >
+            <CalendarDays className="w-4 h-4" /> Jornadas em massa
+          </Link>
+          <button
+            onClick={openCreate}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-500 text-white text-sm font-medium hover:bg-indigo-400 transition-colors min-h-[44px]"
+          >
+            <Plus className="w-4 h-4" /> Nova loja
+          </button>
+        </div>
       </div>
 
       {loading ? (

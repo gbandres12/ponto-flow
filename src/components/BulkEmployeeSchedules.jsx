@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { toast } from "@/components/ui/use-toast";
-import { Loader2, Check, Users, Search, Building2, AlertTriangle } from "lucide-react";
-import WeeklyGridEditor, { DAY_ORDER, dayMinutes, defaultGrid, gridWeeklyMinutes } from "@/components/WeeklyGridEditor";
+import { Loader2, Check, Users, Search, Building2, AlertTriangle, Sparkles, CalendarDays } from "lucide-react";
+import WeeklyGridEditor, { DAY_LABELS, DAY_ORDER, defaultGrid, gridWeeklyMinutes } from "@/components/WeeklyGridEditor";
 
 // Escalas por funcionário em massa: aplica a mesma grade semanal a todos os
 // funcionários ativos das lojas selecionadas (substitui os dias configurados).
@@ -15,6 +15,8 @@ export default function BulkEmployeeSchedules() {
   const [search, setSearch] = useState("");
   const [grid, setGrid] = useState(defaultGrid);
   const [saving, setSaving] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiNote, setAiNote] = useState(null);
 
   useEffect(() => {
     (async () => {
@@ -52,6 +54,75 @@ export default function BulkEmployeeSchedules() {
 
   function toggleEmp(id) {
     setEmpIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  // Grade a partir de um turno único + os dias de folga escolhidos.
+  function gridFromShift(shift, daysOff) {
+    // Intervalo vazio (00:00 = 00:00) não é almoço — evita debitar 0 min.
+    const hasBreak = !!shift.break_start && !!shift.break_end && shift.break_start !== shift.break_end;
+    const next = {};
+    DAY_ORDER.forEach((d) => {
+      const work = !daysOff.includes(d);
+      next[d] = {
+        workday: work,
+        start: work ? shift.start : "",
+        end: work ? shift.end : "",
+        break_start: work && hasBreak ? shift.break_start : "",
+        break_end: work && hasBreak ? shift.break_end : "",
+      };
+    });
+    return next;
+  }
+
+  // Turno base: o da primeira loja selecionada (segunda-feira) ou o padrão.
+  function baseShift() {
+    const st = stores.find((s) => storeIds.includes(s.id));
+    const sh = st?.weekly_schedule?.monday?.shifts?.[0];
+    if (sh && sh.start && sh.end) {
+      return { start: sh.start, end: sh.end, break_start: sh.break_start || "", break_end: sh.break_end || "" };
+    }
+    return { start: "08:30", end: "17:00", break_start: "12:00", break_end: "13:00" };
+  }
+
+  function apply5x2() {
+    setGrid(gridFromShift(baseShift(), ["saturday", "sunday"]));
+    setAiNote(null);
+  }
+
+  async function suggestWithAI() {
+    if (!storeIds.length) {
+      toast({ title: "Selecione as lojas", description: "A sugestão considera a jornada das lojas escolhidas.", variant: "destructive" });
+      return;
+    }
+    setAiLoading(true);
+    try {
+      const res = await base44.functions.invoke("suggestSchedule", { store_ids: storeIds });
+      const s = res.data?.suggestion;
+      if (!s) throw new Error(res.data?.error || "A IA não retornou uma sugestão.");
+      const daysOff = Array.isArray(s.days_off) ? s.days_off : [];
+      const next = gridFromShift(s, daysOff);
+      // Sábado costuma ter horário próprio (mais curto) na sugestão.
+      const sat = s.saturday;
+      if (next.saturday.workday && sat && sat.start && sat.end) {
+        const hasBreak = !!sat.break_start && !!sat.break_end && sat.break_start !== sat.break_end;
+        next.saturday = {
+          workday: true,
+          start: sat.start,
+          end: sat.end,
+          break_start: hasBreak ? sat.break_start : "",
+          break_end: hasBreak ? sat.break_end : "",
+        };
+      }
+      setGrid(next);
+      setAiNote(s);
+    } catch (err) {
+      toast({
+        title: "Não foi possível gerar a sugestão",
+        description: err?.message || "Tente novamente em instantes.",
+        variant: "destructive",
+      });
+    }
+    setAiLoading(false);
   }
 
   async function apply() {
@@ -213,6 +284,45 @@ export default function BulkEmployeeSchedules() {
         )}
       </section>
 
+      {/* 5x2 com sugestão de IA */}
+      <section className="rounded-2xl border border-violet-500/30 bg-violet-500/5 p-5 space-y-3">
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-sm font-medium text-violet-300">
+              <Sparkles className="w-4 h-4 shrink-0" /> Escala 5x2 com sugestão de IA
+            </div>
+            <p className="text-xs text-[hsl(0_0%_63.9%)] mt-1 leading-relaxed">
+              A IA lê a jornada das lojas selecionadas, o quadro de funcionários e as regras da CLT para sugerir os 5 dias de trabalho, os 2 dias de folga e os horários. A grade abaixo é preenchida e você pode ajustar antes de aplicar.
+            </p>
+          </div>
+          <button
+            onClick={suggestWithAI}
+            disabled={aiLoading || !storeIds.length}
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-violet-500 text-white text-sm font-medium hover:bg-violet-400 disabled:opacity-40 disabled:cursor-not-allowed transition-colors min-h-[44px] shrink-0"
+          >
+            {aiLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+            {aiLoading ? "Analisando..." : "Sugerir com IA"}
+          </button>
+        </div>
+        {aiNote && (
+          <div className="rounded-xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_5%)] p-3 space-y-2">
+            <div className="flex items-center gap-2 text-[11px] text-violet-300">
+              <CalendarDays className="w-3.5 h-3.5" />
+              Folgas sugeridas: {aiNote.days_off?.map((d) => DAY_LABELS[d] || d).join(" e ") || "—"}
+              {aiNote.weekly_hours ? ` · ${aiNote.weekly_hours}h/semana` : ""}
+            </div>
+            <p className="text-xs text-[hsl(0_0%_80%)] leading-relaxed">{aiNote.rationale}</p>
+            {(aiNote.notes || []).length > 0 && (
+              <ul className="text-[11px] text-[hsl(0_0%_63.9%)] space-y-1 list-disc pl-4">
+                {aiNote.notes.map((n, i) => (
+                  <li key={i}>{n}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </section>
+
       {/* Grade */}
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -222,7 +332,13 @@ export default function BulkEmployeeSchedules() {
               Carga semanal <span className="text-indigo-300 font-medium tabular-nums">{Math.floor(weeklyMin / 60)}h{String(weeklyMin % 60).padStart(2, "0")}</span>
             </span>
             <button
-              onClick={() => setGrid(defaultGrid())}
+              onClick={apply5x2}
+              className="text-xs font-medium text-violet-300 hover:text-violet-200 px-2 py-1.5 rounded-lg hover:bg-violet-500/10"
+            >
+              5x2 (seg–sex)
+            </button>
+            <button
+              onClick={() => { setGrid(defaultGrid()); setAiNote(null); }}
               className="text-xs text-[hsl(0_0%_63.9%)] hover:text-white px-2 py-1.5 rounded-lg hover:bg-[hsl(0_0%_10%)]"
             >
               Restaurar padrão

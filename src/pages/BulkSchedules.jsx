@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Users, Building2 } from "lucide-react";
 import BulkEmployeeSchedules from "@/components/BulkEmployeeSchedules";
 import BulkStoreJourneys from "@/components/BulkStoreJourneys";
@@ -10,7 +10,8 @@ const TABS = [
 ];
 
 export default function BulkSchedules() {
-  const [tab, setTab] = useState("employees");
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState(params.get("aba") === "lojas" ? "stores" : "employees");
 
   return (
     <div className="space-y-6">
