@@ -1,10 +1,11 @@
 import { Toaster } from "@/components/ui/toaster"
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
-import { BrowserRouter as Router, Route, Routes } from 'react-router-dom';
+import { BrowserRouter as Router, Navigate, Route, Routes } from 'react-router-dom';
 import PageNotFound from './lib/PageNotFound';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
+import ProtectedRoute from '@/components/ProtectedRoute';
 import ScrollToTop from './components/ScrollToTop';
 import Layout from '@/components/Layout';
 import Home from '@/pages/Home';
@@ -31,6 +32,9 @@ import SheetImport from '@/pages/SheetImport';
 import OAuthConsent from '@/pages/OAuthConsent';
 import EpiPanel from '@/pages/EpiPanel';
 import Documents from '@/pages/Documents';
+import Login from '@/pages/Login';
+import Register from '@/pages/Register';
+import ForgotPassword from '@/pages/ForgotPassword';
 // Add page imports here
 
 const AuthenticatedApp = () => {
@@ -61,7 +65,11 @@ const AuthenticatedApp = () => {
     <Routes>
       <Route path="/onboarding" element={<Onboarding />} />
       <Route path="/oauth/consent" element={<OAuthConsent />} />
-      <Route element={<Layout />}>
+      <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route element={<ProtectedRoute unauthenticatedElement={<Navigate to="/login" replace />} />}>
+        <Route element={<Layout />}>
         <Route path="/" element={<Home />} />
         <Route path="/ponto" element={<PunchClock />} />
         <Route path="/historico" element={<TimeHistory />} />
@@ -84,6 +92,7 @@ const AuthenticatedApp = () => {
         <Route path="/importar-folha" element={<SheetImport />} />
         <Route path="/epi" element={<EpiPanel />} />
         <Route path="/documentos" element={<Documents />} />
+        </Route>
       </Route>
       <Route path="*" element={<PageNotFound />} />
     </Routes>
