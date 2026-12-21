@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
 import { MapPin, CheckCircle2, Search, Clock, Download, Loader2, X, User, Store, Pencil, Trash2, UserX, CalendarOff } from "lucide-react";
 import { exportHistoryReport } from "@/lib/historyExport";
+import { AVISO_ESCALA_TITULO, AVISO_ESCALA_TEXTO } from "@/lib/pontoAviso";
 import { loadPunchesInRange } from "@/lib/loadPunches";
 import { useAuth } from "@/lib/AuthContext";
 import PunchEditDialog from "@/components/PunchEditDialog";
@@ -138,6 +139,12 @@ export default function TimeHistory() {
       <div>
         <h1 className="text-2xl font-display font-semibold tracking-tight">Histórico</h1>
         <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">Todas as marcações de ponto e controle de faltas.</p>
+      </div>
+
+      {/* Mesmo aviso que sai impresso no relatório */}
+      <div className="rounded-xl border border-amber-500/25 bg-amber-500/5 px-4 py-3">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">{AVISO_ESCALA_TITULO}</div>
+        <p className="text-xs text-[hsl(0_0%_80%)] mt-1 leading-relaxed">{AVISO_ESCALA_TEXTO}</p>
       </div>
 
       {/* Aba de visualização */}

@@ -2,6 +2,7 @@ import jsPDF from "jspdf";
 import { punchMeta } from "@/lib/punchTypes";
 import { buildDailyMap, overtimeMinutes, workedMinutes } from "@/lib/timesheetExport";
 import { zonedTimeStr, zonedDateTimeStr, zonedTodayStr } from "@/lib/timezone";
+import { AVISO_ESCALA_TITULO, AVISO_ESCALA_TEXTO } from "@/lib/pontoAviso";
 
 function fmtTime(ts) {
   return zonedTimeStr(ts);
@@ -31,6 +32,23 @@ export function exportHistoryReport({ records }) {
   doc.text(`Gerado em ${zonedDateTimeStr(new Date())} (fuso da operação)`, m, y);
   doc.setTextColor(0);
   y += 6;
+
+  // Aviso sobre a mudança de escala — sai em todo relatório impresso.
+  const avisoLines = doc.splitTextToSize(AVISO_ESCALA_TEXTO, cw - 8);
+  const avisoH = 9 + avisoLines.length * 3.6;
+  doc.setFillColor(255, 250, 235);
+  doc.setDrawColor(224, 202, 140);
+  doc.roundedRect(m, y, cw, avisoH, 2, 2, "FD");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(7.5);
+  doc.setTextColor(120, 80, 0);
+  doc.text(AVISO_ESCALA_TITULO.toUpperCase(), m + 4, y + 4.5);
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(70, 50, 10);
+  doc.text(avisoLines, m + 4, y + 8.8);
+  doc.setTextColor(0);
+  doc.setDrawColor(0);
+  y += avisoH + 5;
 
   // Totais
   const daily = buildDailyMap(records);
