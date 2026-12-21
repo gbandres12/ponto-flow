@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import PunchCamera from "@/components/PunchCamera";
 import EmployeeDocumentPrompt from "@/components/EmployeeDocumentPrompt";
+import MoodCheckPrompt from "@/components/MoodCheckPrompt";
 import QrScanner from "@/components/QrScanner";
 import { nextPunchType, punchMeta, BTN_COLOR, CHIP_COLOR } from "@/lib/punchTypes";
 import { checkEpi } from "@/lib/epiCheck";
@@ -631,6 +632,15 @@ export default function PunchWizard() {
       {/* Documento pendente de assinatura — aparece logo após a batida */}
       {result?.success && selectedEmployee && (
         <EmployeeDocumentPrompt employee={selectedEmployee} />
+      )}
+
+      {/* Check de humor do ponto — 1 toque, opcional (entrada e saída) */}
+      {result?.success && selectedEmployee && (
+        <MoodCheckPrompt
+          employee={selectedEmployee}
+          store={selectedStore}
+          punchType={result.punchType}
+        />
       )}
 
       {/* Result */}

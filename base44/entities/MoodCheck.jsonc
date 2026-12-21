@@ -1,0 +1,108 @@
+{
+  "name": "MoodCheck",
+  "type": "object",
+  "properties": {
+    "employee_id": {
+      "type": "string"
+    },
+    "employee_name": {
+      "type": "string"
+    },
+    "store_id": {
+      "type": "string"
+    },
+    "store_name": {
+      "type": "string"
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "punch_type": {
+      "type": "string",
+      "enum": [
+        "entry",
+        "exit"
+      ],
+      "description": "Momento do check: chegada (entrada) ou fim do dia (sa\u00edda)"
+    },
+    "mood": {
+      "type": "string",
+      "enum": [
+        "great",
+        "good",
+        "neutral",
+        "low",
+        "bad"
+      ],
+      "enumColors": [
+        "green",
+        "green",
+        "yellow",
+        "red",
+        "red"
+      ]
+    },
+    "mood_score": {
+      "type": "number",
+      "description": "Nota do humor de 1 (mal) a 5 (muito bem)"
+    },
+    "reasons": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Motivos marcados pelo funcion\u00e1rio (opcional)"
+    },
+    "comment": {
+      "type": "string",
+      "description": "Recado livre do funcion\u00e1rio (opcional)"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "employee_id",
+    "date",
+    "mood"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "data.store_id": {
+            "$in": "{{user.data.store_ids}}"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "create": {},
+    "update": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}
