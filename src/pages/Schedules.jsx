@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { toast } from "@/components/ui/use-toast";
-import { CalendarDays, Plus, X, Trash2, Loader2, Clock, Zap } from "lucide-react";
+import { CalendarDays, Plus, X, Trash2, Loader2, Clock, Zap, Building2 } from "lucide-react";
 
 const days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const dayLabels = { monday: "Segunda", tuesday: "Terça", wednesday: "Quarta", thursday: "Quinta", friday: "Sexta", saturday: "Sábado", sunday: "Domingo" };
@@ -39,9 +39,11 @@ const DEFAULT_JOURNEY = [
 ];
 
 export default function Schedules() {
+  const [stores, setStores] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [schedules, setSchedules] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [storeId, setStoreId] = useState("");
   const [empId, setEmpId] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ day_of_week: "monday", start_time: "08:30", end_time: "17:30", break_start: "12:00", break_end: "13:00" });
@@ -51,18 +53,40 @@ export default function Schedules() {
   async function loadData() {
     setLoading(true);
     try {
-      const [emps, recs] = await Promise.all([
+      const [sts, emps] = await Promise.all([
+        base44.entities.Store.list("name").catch(() => []),
         base44.entities.Employee.filter({ status: "active" }).catch(() => []),
-        base44.entities.WorkSchedule.list("day_of_week", 200),
       ]);
+      setStores(sts);
       setEmployees(emps);
-      setSchedules(recs);
-      if (emps.length && !empId) setEmpId(emps[0].id);
+      setStoreId((cur) => cur || sts[0]?.id || "");
     } catch {}
     setLoading(false);
   }
 
+  // Escalas da loja escolhida — base dos totais de cada funcionário.
+  async function loadSchedules(id) {
+    if (!id) {
+      setSchedules([]);
+      return;
+    }
+    try {
+      const page = await base44.entities.WorkSchedule.filter({ store_id: id }, { limit: 500 });
+      setSchedules(page.items || []);
+    } catch {
+      setSchedules([]);
+    }
+  }
+
   useEffect(() => { loadData(); }, []);
+  useEffect(() => { loadSchedules(storeId); }, [storeId]);
+
+  const storeEmployees = employees.filter((e) => e.store_id === storeId);
+
+  // Ao trocar de loja, seleciona o primeiro funcionário dela.
+  useEffect(() => {
+    if (!storeEmployees.some((e) => e.id === empId)) setEmpId(storeEmployees[0]?.id || "");
+  }, [storeId, employees]);
 
   const emp = employees.find((e) => e.id === empId) || null;
   const empSchedules = schedules.filter((s) => s.employee_id === empId);
@@ -84,7 +108,7 @@ export default function Schedules() {
         ...form,
       });
       setShowForm(false);
-      await loadData();
+      await loadSchedules(storeId);
     } catch (err) {
       toast({
         title: "Não foi possível salvar a escala",
@@ -113,7 +137,7 @@ export default function Schedules() {
           ...j,
         }))
       );
-      await loadData();
+      await loadSchedules(storeId);
     } catch (err) {
       toast({
         title: "Não foi possível aplicar a jornada padrão",
@@ -127,7 +151,7 @@ export default function Schedules() {
   async function remove(id) {
     try {
       await base44.entities.WorkSchedule.delete(id);
-      await loadData();
+      await loadSchedules(storeId);
     } catch (err) {
       toast({
         title: "Não foi possível excluir este horário",
@@ -149,12 +173,6 @@ export default function Schedules() {
           <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">Jornada semanal e base de cálculo de horas.</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          {employees.length > 0 && (
-            <select value={empId} onChange={(e) => setEmpId(e.target.value)}
-              className="px-3 py-2.5 rounded-xl bg-[hsl(0_0%_7%)] border border-[hsl(0_0%_14.9%)] text-sm focus:outline-none focus:border-indigo-500 min-w-[200px]">
-              {employees.map((e) => <option key={e.id} value={e.id}>{e.full_name}</option>)}
-            </select>
-          )}
           <Link to="/escalas-em-massa" className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_10%)] transition-colors">
             <CalendarDays className="w-4 h-4" /> Em massa
           </Link>
@@ -171,6 +189,53 @@ export default function Schedules() {
         </div>
       </div>
 
+      {/* Escolha da loja e funcionários dela */}
+      <section className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-5 space-y-4">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2 text-sm font-medium">
+            <Building2 className="w-4 h-4 text-indigo-400" /> Escolha a loja
+          </div>
+          <select
+            value={storeId}
+            onChange={(e) => setStoreId(e.target.value)}
+            className="px-3 py-2.5 rounded-xl bg-[hsl(0_0%_3.9%)] border border-[hsl(0_0%_14.9%)] text-sm focus:outline-none focus:border-indigo-500 min-w-[220px] min-h-[44px]"
+          >
+            {stores.map((s) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </select>
+        </div>
+
+        {storeEmployees.length === 0 ? (
+          <p className="text-sm text-[hsl(0_0%_63.9%)]">Nenhum funcionário ativo nesta loja.</p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {storeEmployees.map((e) => {
+              const on = e.id === empId;
+              const total = schedules
+                .filter((s) => s.employee_id === e.id)
+                .reduce((a, s) => a + workMinutes(s), 0);
+              return (
+                <button
+                  key={e.id}
+                  onClick={() => setEmpId(e.id)}
+                  className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border text-left text-sm transition-colors min-h-[48px] ${
+                    on
+                      ? "border-indigo-500 bg-indigo-500/10 text-white"
+                      : "border-[hsl(0_0%_14.9%)] hover:border-[hsl(0_0%_22%)] text-[hsl(0_0%_80%)]"
+                  }`}
+                >
+                  <span className="truncate">{e.full_name}</span>
+                  <span className={`text-[11px] tabular-nums shrink-0 ${total ? "text-emerald-400" : "text-[hsl(0_0%_45%)]"}`}>
+                    {total ? fmtHours(total) : "sem escala"}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
       {employees.length === 0 ? (
         <div className="text-center py-16 text-[hsl(0_0%_63.9%)]">
           <CalendarDays className="w-10 h-10 mx-auto mb-3 opacity-40" />
@@ -178,6 +243,10 @@ export default function Schedules() {
         </div>
       ) : (
         <>
+          <h2 className="text-sm font-medium">
+            {emp ? `Escala de ${emp.full_name}` : "Selecione um funcionário"}
+          </h2>
+
           {/* Resumo semanal */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-5">
