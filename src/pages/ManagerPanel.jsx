@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { toast } from "@/components/ui/use-toast";
-import { Users, Clock, FileCheck, Loader2 } from "lucide-react";
+import { Users, Clock, FileCheck, Loader2, UserX } from "lucide-react";
 import { computeEmployeeDays, periodRange } from "@/lib/hourBankCalc";
 import { loadPunchesInRange } from "@/lib/loadPunches";
 import { zonedTodayStr } from "@/lib/timezone";
 import BonusEligibilityPanel from "@/components/BonusEligibilityPanel";
 import ManagerPendingAdjustments from "@/components/ManagerPendingAdjustments";
+import OvertimeBySector from "@/components/manager/OvertimeBySector";
+import AbsenteeismRanking from "@/components/manager/AbsenteeismRanking";
 
 function fmtDuration(min) {
   if (!min || min <= 0) return "00:00";
@@ -70,19 +72,50 @@ export default function ManagerPanel() {
 
   const activeCount = employees.filter((e) => e.status === "active").length;
 
-  const extraMin = useMemo(() => {
+  // Uma única passada do motor por funcionário: alimenta os cards, o
+  // ranking de horas extras por setor e o absenteísmo do mês.
+  const results = useMemo(() => {
     return employees
       .filter((e) => e.status !== "terminated")
-      .reduce((sum, emp) => {
+      .map((emp) => {
         const store = stores.find((s) => s.id === emp.store_id);
         const res = computeEmployeeDays({
           employee: emp, store, punches, absences, vacations, adjustments, holidays,
           schedules: schedules.filter((s) => s.employee_id === emp.id),
           start: range.start, end: range.end, today: new Date(),
         });
-        return sum + res.overtimePayableMin;
-      }, 0);
+        return { emp, store, res };
+      });
   }, [employees, stores, punches, absences, vacations, adjustments, holidays, schedules, range]);
+
+  const extraMin = results.reduce((sum, r) => sum + r.res.overtimePayableMin, 0);
+  const totalFaltas = results.reduce((sum, r) => sum + r.res.faltas, 0);
+
+  const sectors = useMemo(() => {
+    const map = new Map();
+    results.forEach(({ emp, res }) => {
+      const name = (emp.department || "").trim() || "Sem setor";
+      const cur = map.get(name) || { name, min: 0, employees: 0 };
+      cur.min += res.overtimePayableMin;
+      cur.employees += 1;
+      map.set(name, cur);
+    });
+    return [...map.values()].filter((s) => s.min > 0).sort((a, b) => b.min - a.min);
+  }, [results]);
+
+  const absenteeism = useMemo(() => {
+    return results
+      .filter((r) => r.res.faltas > 0)
+      .sort((a, b) => b.res.faltas - a.res.faltas)
+      .slice(0, 6)
+      .map((r) => ({
+        id: r.emp.id,
+        name: r.emp.full_name,
+        store: r.store?.name || r.emp.store_name || "—",
+        faltas: r.res.faltas,
+        justificados: r.res.justificados,
+      }));
+  }, [results]);
 
   async function act(ids, status) {
     const list = Array.isArray(ids) ? ids : [ids];
@@ -120,12 +153,12 @@ export default function ManagerPanel() {
       <div>
         <h1 className="text-2xl font-display font-semibold tracking-tight">Painel do Gerente</h1>
         <p className="text-sm text-[hsl(0_0%_63.9%)] mt-1">
-          Visão consolidada das suas lojas: equipe ativa, horas extras e ajustes pendentes.
+          Métricas do mês para decidir rápido: custo de hora extra por setor, absenteísmo e ajustes pendentes.
         </p>
       </div>
 
       {/* Stat cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard icon={Users} label="Funcionários ativos" value={activeCount} accent="indigo" />
         <StatCard
           icon={Clock}
@@ -134,7 +167,13 @@ export default function ManagerPanel() {
           hint={extraMin > 0 ? "Após escala, feriados e compensações" : undefined}
           accent="amber"
         />
+        <StatCard icon={UserX} label="Faltas no mês" value={totalFaltas} hint="sem justificativa" accent="rose" />
         <StatCard icon={FileCheck} label="Ajustes pendentes" value={pending.length} accent="rose" />
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-5">
+        <OvertimeBySector sectors={sectors} />
+        <AbsenteeismRanking rows={absenteeism} />
       </div>
 
       {/* Bônus quinzenal — visível apenas para lojas com o recurso ativo */}

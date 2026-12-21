@@ -9,6 +9,8 @@ import { punchMeta, CHIP_COLOR } from "@/lib/punchTypes";
 import { WEEK_DAYS } from "@/lib/hourBankCalc";
 import { zonedTodayStr, zonedTimeStr, dowOfDateStr } from "@/lib/timezone";
 import { parseHHmm } from "@/lib/hourFormat";
+import QuickAccess from "@/components/dashboard/QuickAccess";
+import TeamTasks from "@/components/manager/TeamTasks";
 
 const STATUS = {
   presente: { label: "Presente", chip: "bg-emerald-500/10 text-emerald-400" },
@@ -172,6 +174,8 @@ export default function ManagerDashboard() {
         />
       </div>
 
+      <QuickAccess />
+
       <div className="grid lg:grid-cols-2 gap-5">
         {/* Pendências */}
         <section className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-5">
@@ -246,6 +250,8 @@ export default function ManagerDashboard() {
           )}
         </section>
       </div>
+
+      <TeamTasks storeId={storeId} />
 
       {/* Equipe hoje */}
       <section className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-5">
