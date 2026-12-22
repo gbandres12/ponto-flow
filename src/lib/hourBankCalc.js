@@ -261,21 +261,47 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
   // Funcionário recém-contratado: só conta a partir da data de admissão.
   const hireDate = employee?.hire_date;
   const effectiveStart = hireDate && hireDate > start ? hireDate : start;
+
+  // Jornada diária usual do funcionário (média dos dias cadastrados na escala).
+  // É a referência para um dia TRABALHADO fora da escala (ex.: sábado de quem
+  // tem escala seg-sex): sem isso o dia inteiro virava crédito e o saldo
+  // disparava. Sem escala nenhuma, usa a jornada padrão da loja.
+  const byDow = {};
+  (schedules || []).forEach((s) => {
+    const m = shiftMinutes(s);
+    if (m > 0) byDow[s.day_of_week] = (byDow[s.day_of_week] || 0) + m;
+  });
+  const dayTotals = Object.values(byDow);
+  const usualDailyMin = dayTotals.length
+    ? Math.round(dayTotals.reduce((a, b) => a + b, 0) / dayTotals.length)
+    : Math.round((Number(store?.daily_hours) > 0 ? Number(store.daily_hours) : EXPECTED_DAILY) * 60);
+
   let ds = effectiveStart;
   while (ds <= end) {
     if (ds > todayStr) break; // futuro: ignora
     const dow = dowOfDateStr(ds);
     const holiday = findHoliday(holidays, ds, employee?.store_id);
-    // Feriado: jornada esperada zero — ninguém é debitado por não trabalhar.
-    let expectedMin = holiday ? 0 : employeeExpectedMinutesForDay(schedules, store, dow);
-    const isWeekend = expectedMin <= 0;
-    const isToday = ds === todayStr;
-    const isPast = ds < todayStr;
 
     const vac = empVac.find((v) => overlaps(v, ds));
     const abs = empAbs.find((a) => a.date === ds);
     const adj = empAdj.find((a) => a.date === ds);
     const dayPunches = empPunches.filter((p) => (p.work_date || (p.timestamp || "").slice(0, 10)) === ds);
+
+    // Feriado: jornada esperada zero — ninguém é debitado por não trabalhar.
+    let expectedMin = holiday ? 0 : employeeExpectedMinutesForDay(schedules, store, dow);
+    // A escala do funcionário pode estar incompleta (ex.: cadastrada sem a
+    // sexta). Se ele TRABALHOU num dia que a escala não cobre, a jornada
+    // esperada do dia é a padrão da LOJA — sem isso o dia inteiro virava
+    // hora extra e o saldo disparava.
+    const scheduledToday = (schedules || []).some(
+      (s) => s.day_of_week === WEEK_DAYS[dow] && shiftMinutes(s) > 0
+    );
+    if (!holiday && expectedMin === 0 && !scheduledToday && dayPunches.length > 0) {
+      expectedMin = expectedMinutesForDay(store, dow) || usualDailyMin;
+    }
+    const isWeekend = expectedMin <= 0;
+    const isToday = ds === todayStr;
+    const isPast = ds < todayStr;
 
     let status, workedMin = 0, balanceMin = 0, note = "";
     // Abono parcial (Declaração de Comparecimento): vale só pelas horas
