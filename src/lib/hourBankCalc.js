@@ -47,13 +47,20 @@ export const EXPECTED_DAILY = 8; // horas (legado)
 export const EXPECTED_DAILY_MIN = 480; // minutos
 export const WEEK_DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 
+// Aceita os dois formatos de turno do sistema:
+//  - escala da LOJA (weekly_schedule): { start, end, break_start, break_end }
+//  - escala do FUNCIONÁRIO (WorkSchedule): { start_time, end_time, break_start, break_end }
+// Ler só um dos formatos zerava a jornada esperada do dia e transformava
+// todas as horas trabalhadas em saldo positivo.
 export function shiftMinutes(shift) {
-  if (!shift || !shift.start || !shift.end) return 0;
+  const start = shift?.start ?? shift?.start_time;
+  const end = shift?.end ?? shift?.end_time;
+  if (!start || !end) return 0;
   const toMins = (t) => {
     const [h, m] = String(t).split(":").map(Number);
     return (h || 0) * 60 + (m || 0);
   };
-  let mins = toMins(shift.end) - toMins(shift.start);
+  let mins = toMins(end) - toMins(start);
   if (mins < 0) mins += 24 * 60;
   if (shift.break_start && shift.break_end) {
     let b = toMins(shift.break_end) - toMins(shift.break_start);
