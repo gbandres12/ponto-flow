@@ -7,7 +7,7 @@ import { COMMON_TIMEZONES, getAppTimezone } from "@/lib/timezone";
 import StoreQR from "@/components/StoreQR";
 import StoreEmployees from "@/components/StoreEmployees";
 
-const empty = { name: "", code: "", address: "", cnpj: "", activity: "", manager_name: "", daily_hours: 8, works_saturday: false, timezone: "", require_epi: false, daily_pay_mode: false, qr_optional: false };
+const empty = { name: "", code: "", address: "", cnpj: "", activity: "", manager_name: "", daily_hours: 8, works_saturday: false, timezone: "", require_epi: false, daily_pay_mode: false, qr_optional: false, journey_change_date: "", journey_previous_hours: "" };
 
 export default function Stores() {
   const { user } = useAuth();
@@ -176,6 +176,11 @@ export default function Stores() {
                   )}
                   {s.manager_name && <div>Gerente: {s.manager_name}</div>}
                   {s.require_epi && <div className="text-amber-300">Exige EPI na batida</div>}
+                  {s.journey_change_date && (
+                    <div className="flex items-center gap-1.5 text-emerald-300">
+                      <CalendarDays className="w-3 h-3" /> Nova jornada desde {s.journey_change_date.split("-").reverse().join("/")}
+                    </div>
+                  )}
                   {s.timezone && (
                     <div className="flex items-center gap-1.5 text-indigo-300">
                       <Globe className="w-3 h-3" /> Fuso próprio: {s.timezone}
@@ -271,6 +276,31 @@ export default function Stores() {
                   </button>
                 </Field>
               </div>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Nova jornada desde">
+                  <input
+                    type="date"
+                    value={form.journey_change_date || ""}
+                    onChange={(e) => setForm({ ...form, journey_change_date: e.target.value })}
+                    className={inputCls}
+                  />
+                </Field>
+                <Field label="Jornada anterior (h/semana)">
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="1"
+                    max="60"
+                    value={form.journey_previous_hours ?? ""}
+                    onChange={(e) => setForm({ ...form, journey_previous_hours: e.target.value === "" ? "" : Number(e.target.value) })}
+                    className={inputCls}
+                    placeholder="44"
+                  />
+                </Field>
+              </div>
+              <span className="block text-[11px] text-[hsl(0_0%_45%)] -mt-2">
+                A partir dessa data vale a jornada atual da loja. O relatório de frequência marca o dia da mudança e a jornada anterior.
+              </span>
               {/cba/i.test(form.name || "") && <button
                 type="button"
                 onClick={() => setForm({ ...form, require_epi: !form.require_epi })}

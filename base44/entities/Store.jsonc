@@ -37,6 +37,15 @@
     "weekly_schedule": {
       "type": "object"
     },
+    "journey_change_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Data em que a jornada semanal atual passou a valer (aparece no relat\u00f3rio de frequ\u00eancia)"
+    },
+    "journey_previous_hours": {
+      "type": "number",
+      "description": "Jornada semanal anterior em horas (ex.: 44), exibida no relat\u00f3rio junto da data da mudan\u00e7a"
+    },
     "timezone": {
       "type": "string",
       "description": "Fuso pr\u00f3prio da loja (ex.: America/Sao_Paulo). Vazio = fuso padr\u00e3o da opera\u00e7\u00e3o."

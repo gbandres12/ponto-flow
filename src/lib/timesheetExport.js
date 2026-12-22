@@ -1,5 +1,5 @@
 import jsPDF from "jspdf";
-import { computeEmployeeDays, expectedHoursForDay } from "@/lib/hourBankCalc";
+import { computeEmployeeDays, expectedHoursForDay, weeklyExpectedMinutes } from "@/lib/hourBankCalc";
 import { punchMeta } from "@/lib/punchTypes";
 import { epiDayLabel } from "@/lib/epiCheck";
 import { reasonDisplay } from "@/lib/adjustmentReasons";
@@ -23,6 +23,12 @@ function fmtDuration(min) {
   const h = Math.floor(abs / 60);
   const m = abs % 60;
   return `${sign}${pad(h)}:${pad(m)}`;
+}
+
+// Jornada semanal no formato "42h00" (linha de mudança de jornada no cabeçalho).
+function fmtWeekHours(min) {
+  const total = Math.max(0, Math.round(min || 0));
+  return `${Math.floor(total / 60)}h${pad(total % 60)}`;
 }
 
 // Motivo exibido no extrato para dias sem marcação (espelha o banco de horas).
@@ -207,6 +213,20 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
     ["Atividade", store?.activity || "—", "Lotação", employee?.department || "—"],
     ["Empregado", `${employee?.employee_code ? employee.employee_code + " " : ""}${employee?.full_name || "—"}`, "Cargo / CTPS", `${employee?.role || "—"}${employee?.ctps ? "  ·  CTPS: " + employee.ctps : ""}`],
   ];
+  // Mudança de jornada semanal da loja (ex.: 42h em vez de 44h): registrada na
+  // loja e impressa no extrato, com a data em que a nova jornada passou a valer.
+  const journeyChange = store?.journey_change_date || "";
+  const previousJourney = Number(store?.journey_previous_hours) || 0;
+  const weekLabel = fmtWeekHours(weeklyExpectedMinutes(store));
+  if (journeyChange) {
+    const changeLabel = journeyChange.split("-").reverse().join("/");
+    rows.push([
+      "Jornada semanal",
+      `${weekLabel} por semana`,
+      "Mudança de jornada",
+      `A partir de ${changeLabel}${previousJourney ? ` (antes ${previousJourney}h semanais)` : ""}`,
+    ]);
+  }
   const headerH = rows.length * rowH;
   doc.rect(m, y, cw, headerH);
   doc.line(m + half, y, m + half, y + headerH);
@@ -304,6 +324,11 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
         }
         if (!text && missTarde > 0) text = `Falta no turno da tarde (${fmtDuration(missTarde)})`;
         if (!text && isSunday) text = "Domingo";
+        // Dia em que a nova jornada semanal passou a valer — fica marcado no extrato.
+        if (journeyChange && dstr === journeyChange) {
+          const label = `Nova jornada ${weekLabel}/semana`;
+          text = text ? `${text} · ${label}` : label;
+        }
         if (text) {
           doc.setFont("helvetica", "normal");
           doc.setFontSize(7);
