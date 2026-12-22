@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Outlet, NavLink, useLocation, useNavigate } from "react-router-dom";
 import ErrorBoundary from "@/components/ErrorBoundary";
-import { Clock, LayoutDashboard, History, Hourglass, FileCheck, CalendarDays, Users, Building2, Menu, X, ShieldCheck, KeyRound, Plane, Stethoscope, Wallet, Plus, BarChart3, Settings as SettingsIcon, FileUp, HardHat, FileSignature, Smile } from "lucide-react";
+import { Clock, LayoutDashboard, History, Hourglass, FileCheck, CalendarDays, Users, Building2, Menu, X, ShieldCheck, KeyRound, Plane, Stethoscope, Wallet, Plus, BarChart3, Settings as SettingsIcon, FileUp, HardHat, FileSignature, Smile, Loader2 } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { loadAppTimezone } from "@/lib/timezone";
 
@@ -32,7 +32,7 @@ const navItems = [
 export default function Layout() {
   const [open, setOpen] = useState(false);
   const location = useLocation();
-  const { user } = useAuth();
+  const { user, authChecked, navigateToLogin } = useAuth();
   const navigate = useNavigate();
   const isManager = user?.role === "admin" || user?.data?.account_type === "manager";
   const isAdmin = user?.role === "admin";
@@ -57,6 +57,13 @@ export default function Layout() {
 
   // Sincroniza o fuso fixo geral (fonte de verdade de datas/horas) neste dispositivo.
   useEffect(() => { loadAppTimezone(); }, []);
+
+  // Sem sessão válida a moldura aparecia e a área de conteúdo ficava preta no
+  // celular (token expirado ou armazenamento bloqueado pelo navegador do
+  // aparelho). Leva direto para a tela de login.
+  useEffect(() => {
+    if (authChecked && !user) navigateToLogin();
+  }, [authChecked, user, navigateToLogin]);
 
   return (
     <div className="dark flex flex-col lg:flex-row min-h-screen bg-[hsl(0_0%_3.9%)] text-[hsl(0_0%_98%)] font-body">
@@ -124,7 +131,13 @@ export default function Layout() {
       {/* Content */}
       <main className="flex-1 min-w-0">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-10 py-8 lg:py-12">
-          <ErrorBoundary resetKey={location.pathname}><Outlet /></ErrorBoundary>
+          {user ? (
+            <ErrorBoundary resetKey={location.pathname}><Outlet /></ErrorBoundary>
+          ) : (
+            <div className="flex items-center justify-center py-24 text-[hsl(0_0%_45%)]">
+              <Loader2 className="w-6 h-6 animate-spin" />
+            </div>
+          )}
         </div>
       </main>
     </div>

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
-import { Building2, Plus, X, Trash2, Loader2, FileText, MapPin, Clock, Pencil, Globe, CalendarDays } from "lucide-react";
+import { Building2, Plus, X, Trash2, Loader2, FileText, MapPin, Clock, Pencil, Globe, CalendarDays, QrCode } from "lucide-react";
 import { Link } from "react-router-dom";
 import { COMMON_TIMEZONES, getAppTimezone } from "@/lib/timezone";
 import StoreQR from "@/components/StoreQR";
@@ -84,6 +84,18 @@ export default function Stores() {
       alert("Não foi possível salvar a loja: " + (err?.message || "sem permissão."));
     }
     setSaving(false);
+  }
+
+  // Liga/desliga a exigência de QR Code desta loja direto no cartão —
+  // é o que o quiosque lê para mostrar (ou não) a escolha da loja na tela.
+  async function toggleQr(s) {
+    const next = !s.qr_optional;
+    try {
+      await base44.entities.Store.update(s.id, { qr_optional: next });
+      setStores((prev) => prev.map((x) => (x.id === s.id ? { ...x, qr_optional: next } : x)));
+    } catch (err) {
+      alert("Não foi possível alterar o QR Code: " + (err?.message || "sem permissão."));
+    }
   }
 
   async function remove(s) {
@@ -176,6 +188,14 @@ export default function Stores() {
                   )}
                   {s.manager_name && <div>Gerente: {s.manager_name}</div>}
                   {s.require_epi && <div className="text-amber-300">Exige EPI na batida</div>}
+                  <button
+                    onClick={() => toggleQr(s)}
+                    title="Ligar/desligar a exigência de QR Code nesta loja"
+                    className={`w-full flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-[11px] font-medium transition-colors min-h-[36px] ${s.qr_optional ? "bg-amber-500/10 text-amber-300 border-amber-500/30 hover:bg-amber-500/15" : "bg-[hsl(0_0%_7%)] border-[hsl(0_0%_14.9%)] text-[hsl(0_0%_63.9%)] hover:text-white"}`}
+                  >
+                    <QrCode className="w-3.5 h-3.5 shrink-0" />
+                    {s.qr_optional ? "Ponto sem QR Code (liberado)" : "QR Code obrigatório — liberar"}
+                  </button>
                   {s.journey_change_date && (
                     <div className="flex items-center gap-1.5 text-emerald-300">
                       <CalendarDays className="w-3 h-3" /> Nova jornada desde {s.journey_change_date.split("-").reverse().join("/")}
