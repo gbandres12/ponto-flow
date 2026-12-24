@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Outlet, NavLink, useLocation, useNavigate } from "react-router-dom";
 import ErrorBoundary from "@/components/ErrorBoundary";
-import { Clock, LayoutDashboard, History, Hourglass, FileCheck, CalendarDays, Users, Building2, Menu, X, ShieldCheck, KeyRound, Plane, Stethoscope, Wallet, Plus, BarChart3, Settings as SettingsIcon, FileUp, HardHat, FileSignature, Smile, Loader2 } from "lucide-react";
+import { Clock, LayoutDashboard, History, Hourglass, FileCheck, CalendarDays, Users, Building2, Menu, X, ShieldCheck, KeyRound, Plane, Stethoscope, Wallet, Plus, BarChart3, Settings as SettingsIcon, FileUp, HardHat, FileSignature, Smile, Loader2, LogOut } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { loadAppTimezone } from "@/lib/timezone";
 
@@ -32,7 +32,7 @@ const navItems = [
 export default function Layout() {
   const [open, setOpen] = useState(false);
   const location = useLocation();
-  const { user, authChecked, navigateToLogin } = useAuth();
+  const { user, authChecked, navigateToLogin, logout } = useAuth();
   const navigate = useNavigate();
   const isManager = user?.role === "admin" || user?.data?.account_type === "manager";
   const isAdmin = user?.role === "admin";
@@ -123,6 +123,25 @@ export default function Layout() {
             );
           })}
         </nav>
+
+        {/* Rodapé do menu: identificação + sair. Fica disponível para todos os
+            perfis (inclusive funcionário com acesso limitado). */}
+        {user && (
+          <div className="shrink-0 border-t border-[hsl(0_0%_14.9%)] p-3">
+            <div className="px-3 pb-2 min-w-0">
+              <div className="text-[13px] font-medium truncate">{user.full_name || user.email}</div>
+              <div className="text-[11px] text-[hsl(0_0%_45%)] truncate">
+                {isAdmin ? "Administrador" : isManager ? "Gerente" : "Funcionário"}
+              </div>
+            </div>
+            <button
+              onClick={() => logout()}
+              className="w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm font-medium text-[hsl(0_0%_63.9%)] hover:text-white hover:bg-rose-500/10 transition-colors min-h-[44px]"
+            >
+              <LogOut className="w-5 h-5 shrink-0" strokeWidth={2} /> Sair
+            </button>
+          </div>
+        )}
 
       </aside>
 
