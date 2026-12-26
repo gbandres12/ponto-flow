@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
-import { Loader2, AlertTriangle, CheckCircle2, FileText, Plane, UserX, CalendarOff, Store, Baby } from "lucide-react";
+import { Loader2, AlertTriangle, CheckCircle2, FileText, Plane, UserX, CalendarOff, Store } from "lucide-react";
 import { kindLabel } from "@/lib/leaveKinds";
+import { schedulesForDate } from "@/lib/hourBankCalc";
 
 const DOW = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 
@@ -46,8 +47,11 @@ export default function MissingPunches({ date, storeFilter, stores }) {
   const rows = useMemo(() => {
     if (!date) return [];
     const dow = DOW[new Date(date + "T00:00").getDay()];
+    // Escala que vale na data (o ajuste daquela semana manda, quando existe).
     const shouldWorkIds = new Set(
-      schedules.filter((s) => s.day_of_week === dow && s.employee_id).map((s) => s.employee_id)
+      schedulesForDate(schedules, date)
+        .filter((s) => s.day_of_week === dow && s.employee_id)
+        .map((s) => s.employee_id)
     );
     const punchEmpIds = new Set(punches.map((p) => p.employee_id).filter(Boolean));
 

@@ -141,9 +141,11 @@ export default function BulkEmployeeSchedules() {
     setSaving(true);
     try {
       const chosen = employees.filter((e) => empIds.includes(e.id));
+      // Só a escala padrão é substituída — os ajustes de uma semana são mantidos.
       await base44.entities.WorkSchedule.deleteMany({
         employee_id: { $in: empIds },
         day_of_week: { $in: dayKeys },
+        week_start: { $exists: false },
       });
       const weekly_hours = Math.round((weeklyMin / 60) * 10) / 10;
       const records = [];

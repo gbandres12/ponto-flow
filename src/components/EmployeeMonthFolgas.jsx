@@ -117,7 +117,7 @@ export default function EmployeeMonthFolgas({ employee, store, schedules }) {
         {days.map((d) => {
           const dateStr = `${month}-${pad(d)}`;
           const dow = new Date(y, m - 1, d).getDay();
-          const expected = employeeExpectedMinutesForDay(schedules, store, dow);
+          const expected = employeeExpectedMinutesForDay(schedules, store, dow, dateStr);
           const workday = expected > 0;
           const folga = folgas.find((a) => a.date === dateStr);
           const isToday = dateStr === todayStr;

@@ -6,7 +6,7 @@ import {
   Loader2, Plane, Stethoscope, Users,
 } from "lucide-react";
 import { punchMeta, CHIP_COLOR } from "@/lib/punchTypes";
-import { WEEK_DAYS } from "@/lib/hourBankCalc";
+import { schedulesForDate, WEEK_DAYS } from "@/lib/hourBankCalc";
 import { zonedTodayStr, zonedTimeStr, dowOfDateStr } from "@/lib/timezone";
 import { parseHHmm } from "@/lib/hourFormat";
 import QuickAccess from "@/components/dashboard/QuickAccess";
@@ -69,6 +69,8 @@ export default function ManagerDashboard() {
   // Situação de cada funcionário hoje, a partir da última marcação.
   const team = useMemo(() => {
     const nowMin = parseHHmm(zonedTimeStr(new Date()));
+    // Escala que vale hoje (o ajuste da semana atual manda, quando existe).
+    const todaySchedules = schedulesForDate(schedules, zonedTodayStr());
     const byEmp = new Map();
     punches.forEach((p) => {
       if (!byEmp.has(p.employee_id)) byEmp.set(p.employee_id, []);
@@ -76,7 +78,7 @@ export default function ManagerDashboard() {
     });
     return emps.map((e) => {
       const recs = (byEmp.get(e.id) || []).slice().sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
-      const mySch = schedules.filter((s) => s.employee_id === e.id && s.start_time);
+      const mySch = todaySchedules.filter((s) => s.employee_id === e.id && s.start_time);
       const startMin = mySch.length ? Math.min(...mySch.map((s) => parseHHmm(s.start_time))) : null;
       let key;
       if (recs.length === 0) {

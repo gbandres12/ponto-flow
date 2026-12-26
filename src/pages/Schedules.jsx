@@ -93,9 +93,11 @@ export default function Schedules() {
   const emp = employees.find((e) => e.id === empId) || null;
   const store = stores.find((s) => s.id === storeId) || null;
   const empSchedules = schedules.filter((s) => s.employee_id === empId);
+  // Carga semanal = escala padrão (repetida). Ajustes de uma semana ficam à parte.
+  const baseSchedules = empSchedules.filter((s) => !s.week_start);
 
   // Total semanal do funcionario selecionado
-  const weeklyTotal = empSchedules.reduce((acc, s) => acc + workMinutes(s), 0);
+  const weeklyTotal = baseSchedules.reduce((acc, s) => acc + workMinutes(s), 0);
 
   async function submit() {
     if (!empId || !form.start_time || !form.end_time) return;
@@ -201,7 +203,7 @@ export default function Schedules() {
             {storeEmployees.map((e) => {
               const on = e.id === empId;
               const total = schedules
-                .filter((s) => s.employee_id === e.id)
+                .filter((s) => s.employee_id === e.id && !s.week_start)
                 .reduce((a, s) => a + workMinutes(s), 0);
               return (
                 <button
@@ -244,12 +246,12 @@ export default function Schedules() {
             </div>
             <div className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-5">
               <div className="text-xs text-[hsl(0_0%_63.9%)] uppercase tracking-wider">Dias trabalhados</div>
-              <div className="text-3xl font-display font-semibold tracking-tight mt-1">{empSchedules.length}</div>
+              <div className="text-3xl font-display font-semibold tracking-tight mt-1">{baseSchedules.length}</div>
               <div className="text-xs text-[hsl(0_0%_63.9%)] mt-1">na semana</div>
             </div>
             <div className="rounded-2xl border border-[hsl(0_0%_14.9%)] bg-[hsl(0_0%_7%)] p-5">
               <div className="text-xs text-[hsl(0_0%_63.9%)] uppercase tracking-wider">Média diária</div>
-              <div className="text-3xl font-display font-semibold tracking-tight mt-1">{empSchedules.length ? fmtHours(Math.round(weeklyTotal / empSchedules.length)) : "—"}</div>
+              <div className="text-3xl font-display font-semibold tracking-tight mt-1">{baseSchedules.length ? fmtHours(Math.round(weeklyTotal / baseSchedules.length)) : "—"}</div>
               <div className="text-xs text-[hsl(0_0%_63.9%)] mt-1">horas por dia</div>
             </div>
           </div>

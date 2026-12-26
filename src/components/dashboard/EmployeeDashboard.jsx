@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { base44 } from "@/api/base44Client";
 import { CalendarDays, Clock, Coffee, FileSignature, Loader2, LogIn, LogOut } from "lucide-react";
 import { nextPunchType, punchMeta, CHIP_COLOR } from "@/lib/punchTypes";
-import { dayWorkedMinutes, shiftMinutes, WEEK_DAYS } from "@/lib/hourBankCalc";
+import { dayWorkedMinutes, shiftMinutes, schedulesForDate, WEEK_DAYS } from "@/lib/hourBankCalc";
 import { minToHHmm } from "@/lib/hourFormat";
 import { zonedTodayStr, zonedTimeStr, dowOfDateStr } from "@/lib/timezone";
 import EmployeeDocumentPrompt from "@/components/EmployeeDocumentPrompt";
@@ -45,7 +45,8 @@ export default function EmployeeDashboard({ user }) {
           ]);
           if (cancelled) return;
           setRecs(todayRecs || []);
-          setSchedule(sch || []);
+          // Respeita o ajuste da semana atual, quando existe.
+          setSchedule(schedulesForDate(sch || [], today));
         }
       } catch {}
       if (!cancelled) setLoading(false);

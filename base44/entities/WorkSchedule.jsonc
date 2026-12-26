@@ -37,6 +37,11 @@
     },
     "weekly_hours": {
       "type": "number"
+    },
+    "week_start": {
+      "type": "string",
+      "format": "date",
+      "description": "Segunda-feira da semana em que esta escala vale (ajuste de uma semana s\u00f3). Vazio = escala padr\u00e3o, repetida toda semana."
     }
   },
   "required": [

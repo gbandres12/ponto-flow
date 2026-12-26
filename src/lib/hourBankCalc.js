@@ -99,19 +99,37 @@ export function expectedHoursForDay(store, dow) {
   return expectedMinutesForDay(store, dow) / 60;
 }
 
+// Segunda-feira (YYYY-MM-DD) da semana de uma data — é a chave da escala que
+// vale só naquela semana (week_start do WorkSchedule).
+export function weekStartOf(dateStr) {
+  return weekStartKey(dateStr);
+}
+
+// Escala EFETIVA de uma data: a semana com escala própria manda naquela semana
+// (dia sem turno cadastrado nela é folga); fora dela vale a escala padrão,
+// que se repete toda semana.
+export function schedulesForDate(schedules, dateStr) {
+  const list = schedules || [];
+  const week = dateStr ? weekStartOf(dateStr) : "";
+  const override = week ? list.filter((s) => s.week_start === week) : [];
+  if (override.length) return override;
+  return list.filter((s) => !s.week_start);
+}
+
 // Escala do FUNCIONÁRIO: quando ele tem dias cadastrados (WorkSchedule), ela
 // manda no lugar do padrão da loja — dia sem escala cadastrada é folga.
-export function employeeExpectedMinutesForDay(schedules, store, dow) {
+// Com dateStr, respeita a escala daquela semana quando ela existe.
+export function employeeExpectedMinutesForDay(schedules, store, dow, dateStr) {
   const list = schedules || [];
   if (!list.length) return expectedMinutesForDay(store, dow);
-  return list
+  return schedulesForDate(list, dateStr)
     .filter((s) => s.day_of_week === WEEK_DAYS[dow])
     .reduce((sum, s) => sum + shiftMinutes(s), 0);
 }
 
-export function employeeWeeklyExpectedMinutes(schedules, store) {
+export function employeeWeeklyExpectedMinutes(schedules, store, dateStr) {
   let total = 0;
-  for (let dow = 0; dow < 7; dow++) total += employeeExpectedMinutesForDay(schedules, store, dow);
+  for (let dow = 0; dow < 7; dow++) total += employeeExpectedMinutesForDay(schedules, store, dow, dateStr);
   return total;
 }
 
@@ -266,8 +284,17 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
   // É a referência para um dia TRABALHADO fora da escala (ex.: sábado de quem
   // tem escala seg-sex): sem isso o dia inteiro virava crédito e o saldo
   // disparava. Sem escala nenhuma, usa a jornada padrão da loja.
-  const byDow = {};
+  // Escala padrão (sem week_start) e semanas com escala própria, indexadas
+  // pela segunda-feira da semana.
+  const baseSchedules = (schedules || []).filter((s) => !s.week_start);
+  const overridesByWeek = {};
   (schedules || []).forEach((s) => {
+    if (!s.week_start) return;
+    (overridesByWeek[s.week_start] = overridesByWeek[s.week_start] || []).push(s);
+  });
+
+  const byDow = {};
+  (baseSchedules.length ? baseSchedules : schedules || []).forEach((s) => {
     const m = shiftMinutes(s);
     if (m > 0) byDow[s.day_of_week] = (byDow[s.day_of_week] || 0) + m;
   });
@@ -288,12 +315,14 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
     const dayPunches = empPunches.filter((p) => (p.work_date || (p.timestamp || "").slice(0, 10)) === ds);
 
     // Feriado: jornada esperada zero — ninguém é debitado por não trabalhar.
-    let expectedMin = holiday ? 0 : employeeExpectedMinutesForDay(schedules, store, dow);
+    let expectedMin = holiday ? 0 : employeeExpectedMinutesForDay(schedules, store, dow, ds);
     // A escala do funcionário pode estar incompleta (ex.: cadastrada sem a
     // sexta). Se ele TRABALHOU num dia que a escala não cobre, a jornada
     // esperada do dia é a padrão da LOJA — sem isso o dia inteiro virava
     // hora extra e o saldo disparava.
-    const scheduledToday = (schedules || []).some(
+    const weekRecs = overridesByWeek[weekStartOf(ds)] || [];
+    const effectiveSchedules = weekRecs.length ? weekRecs : baseSchedules;
+    const scheduledToday = effectiveSchedules.some(
       (s) => s.day_of_week === WEEK_DAYS[dow] && shiftMinutes(s) > 0
     );
     if (!holiday && expectedMin === 0 && !scheduledToday && dayPunches.length > 0) {
@@ -456,8 +485,8 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
     workedDays, faltas, justificados, holidayWorkedMin,
     overtimeWorkedMin, weeklyCompensationMin, folgaDebitMin, overtimePayableMin, nightOvertimeMin,
     nightCompensation,
-    expected: employeeWeeklyExpectedMinutes(schedules, store) / 60,
-    expectedMin: employeeWeeklyExpectedMinutes(schedules, store),
+    expected: employeeWeeklyExpectedMinutes(schedules, store, todayStr) / 60,
+    expectedMin: employeeWeeklyExpectedMinutes(schedules, store, todayStr),
   };
 }
 
