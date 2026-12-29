@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { computeEmployeeDays, periodRange, DAY_STATUS, incompletePunchDaysForEmployee } from "@/lib/hourBankCalc";
 import { exportFrequencySheet } from "@/lib/timesheetExport";
+import { exportFullHistory } from "@/lib/fullHistoryExport";
 import { punchMeta, PUNCH_SEQUENCE } from "@/lib/punchTypes";
 import DayJustifyDialog from "@/components/DayJustifyDialog";
 import { isAfternoonDay } from "@/lib/afternoonShift";
@@ -73,6 +74,7 @@ export default function HourBank() {
   const [expandedDate, setExpandedDate] = useState(null);
   const [editingPunch, setEditingPunch] = useState(null);
   const [addingPunch, setAddingPunch] = useState(null); // { employee, date, punchType }
+  const [exportingFull, setExportingFull] = useState(false);
 
   const today = new Date();
 
@@ -171,6 +173,33 @@ export default function HourBank() {
     });
   }
 
+  // Histórico completo: do primeiro registro (ou admissão) até hoje, com resumo
+  // mês a mês e detalhamento diário — em PDF.
+  async function handleFullHistory(s) {
+    setExportingFull(true);
+    try {
+      let start = s.emp.hire_date;
+      if (!start) {
+        const first = await base44.entities.PunchRecord.filter(
+          { employee_id: s.emp.id }, { sort: "work_date", limit: 1 }
+        );
+        start = first.items?.[0]?.work_date || (s.emp.created_date || "").slice(0, 10) || zonedTodayStr();
+      }
+      const end = zonedTodayStr();
+      const recs = await loadPunchesInRange(start, end, { employee_id: s.emp.id });
+      exportFullHistory({
+        employee: s.emp, store: s.store, punches: recs,
+        adjustments: adjustments.filter((a) => a.employee_id === s.emp.id),
+        vacations: vacations.filter((v) => v.employee_id === s.emp.id),
+        absences: absences.filter((a) => a.employee_id === s.emp.id),
+        holidays,
+        schedules: schedules.filter((sc) => sc.employee_id === s.emp.id),
+      });
+    } finally {
+      setExportingFull(false);
+    }
+  }
+
   // -------- Detalhe do funcionário --------
   if (selected) {
     const days = [...selected.days].reverse();
@@ -211,6 +240,15 @@ export default function HourBank() {
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 text-white text-sm font-medium hover:bg-emerald-400 transition-colors min-h-[44px]"
           >
             <Download className="w-4 h-4" /> Extrato ({period === "month" ? "mês" : "semana"})
+          </button>
+          <button
+            onClick={() => handleFullHistory(selected)}
+            disabled={exportingFull}
+            title="Exportar todo o histórico de horas do funcionário em PDF"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[hsl(0_0%_10%)] border border-[hsl(0_0%_14.9%)] text-sm font-medium hover:bg-[hsl(0_0%_14.9%)] transition-colors min-h-[44px] disabled:opacity-60"
+          >
+            {exportingFull ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+            {exportingFull ? "Gerando..." : "Histórico completo"}
           </button>
           {selected.faltas > 0 && (
             <span className="flex items-center gap-1.5 text-xs text-amber-400">
