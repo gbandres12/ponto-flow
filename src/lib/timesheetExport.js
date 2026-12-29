@@ -1,5 +1,5 @@
 import jsPDF from "jspdf";
-import { computeEmployeeDays, expectedHoursForDay, weeklyExpectedMinutes } from "@/lib/hourBankCalc";
+import { computeEmployeeDays, expectedHoursForDay, weeklyExpectedMinutes, journeyFactorForDate } from "@/lib/hourBankCalc";
 import { punchMeta } from "@/lib/punchTypes";
 import { epiDayLabel } from "@/lib/epiCheck";
 import { reasonDisplay } from "@/lib/adjustmentReasons";
@@ -91,9 +91,9 @@ export function buildDailyMap(punches) {
 // Usa a jornada semanal configurada na loja (weekly_schedule) em vez de 8h fixo, respeitando
 // frações de 30 min e a compensação de sábado. Quando store/dow não são informados (ex.: relatório
 // do Histórico), cai no fallback de 8h — comportamento anterior mantido.
-export function overtimeMinutes(dp, store, dow) {
+export function overtimeMinutes(dp, store, dow, dateStr) {
   const e1 = dp.entry, s1 = dp.lunch_out, e2 = dp.lunch_in, s2 = dp.exit;
-  const expectedMin = expectedHoursForDay(store, dow) * 60;
+  const expectedMin = expectedHoursForDay(store, dow, dateStr) * 60;
   if (e1 && s1 && e2 && s2) {
     const worked = (s1 - e1) + (s2 - e2);
     const extra = worked / 60000 - expectedMin;
@@ -118,8 +118,8 @@ export function workedMinutes(dp) {
 
 // "Saiu pela manhã e não voltou à tarde": há marcações, nenhuma delas depois do
 // almoço (13:00) e ficou faltando jornada. Retorna os minutos faltantes da tarde.
-export function afternoonMissMinutes(dp, store, dow, tz) {
-  const expectedMin = Math.round(expectedHoursForDay(store, dow) * 60);
+export function afternoonMissMinutes(dp, store, dow, tz, dateStr) {
+  const expectedMin = Math.round(expectedHoursForDay(store, dow, dateStr) * 60);
   if (!expectedMin) return 0;
   // Com volta do almoço registrada, a tarde teve movimento — não é falta da tarde.
   if (dp.lunch_in) return 0;
@@ -136,9 +136,9 @@ export function afternoonMissMinutes(dp, store, dow, tz) {
 
 // Saldo diário com sinal (banco de horas): minutos trabalhados - jornada esperada.
 // Negativo quando o funcionário sai mais cedo / fica devendo horas. null se faltam marcações.
-export function dailyBalanceMinutes(dp, store, dow) {
+export function dailyBalanceMinutes(dp, store, dow, dateStr) {
   const e1 = dp.entry, s1 = dp.lunch_out, e2 = dp.lunch_in, s2 = dp.exit;
-  const expectedMin = expectedHoursForDay(store, dow) * 60;
+  const expectedMin = expectedHoursForDay(store, dow, dateStr) * 60;
   if (e1 && s1 && e2 && s2) return ((s1 - e1) + (s2 - e2)) / 60000 - expectedMin;
   // Saiu no almoço e não voltou à tarde: saldo = manhã trabalhada - jornada.
   if (e1 && s1 && !e2 && !s2) return (s1 - e1) / 60000 - expectedMin;
@@ -217,7 +217,9 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
   // loja e impressa no extrato, com a data em que a nova jornada passou a valer.
   const journeyChange = store?.journey_change_date || "";
   const previousJourney = Number(store?.journey_previous_hours) || 0;
-  const weekLabel = fmtWeekHours(weeklyExpectedMinutes(store));
+  // Jornada semanal em vigor no período: meses anteriores à mudança usam a
+  // jornada antiga (ex.: 44h) em vez da nova (42h).
+  const weekLabel = fmtWeekHours(weeklyExpectedMinutes(store) * journeyFactorForDate(store, end));
   if (journeyChange) {
     const changeLabel = journeyChange.split("-").reverse().join("/");
     rows.push([
@@ -293,9 +295,9 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
     const st = dayStatus[dstr];
     // Horas em feriado não entram nas horas normais — são pagas à parte.
     if ((!st || st.closed) && !st?.isHoliday) totalWorkedMin += workedMinutes(dp) || 0;
-    const balance = dailyBalanceMinutes(dp, store, dow);
+    const balance = dailyBalanceMinutes(dp, store, dow, dstr);
     // Saiu de manhã e não voltou à tarde: falta do turno da tarde, com as horas devendo.
-    const missTarde = st && st.closed !== false && !st?.isHoliday ? afternoonMissMinutes(dp, store, dow, tz) : 0;
+    const missTarde = st && st.closed !== false && !st?.isHoliday ? afternoonMissMinutes(dp, store, dow, tz, dstr) : 0;
     if (missTarde > 0) faltaTardeMin += missTarde;
     // Falta parcial (só exibição): presença em um período e nenhuma no outro,
     // com a manhã/tarde dividida pelos horários de intervalo da escala.

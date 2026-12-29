@@ -127,7 +127,7 @@ export default function DayJustifyDialog({ employee, store, date, existing, init
   const suspended = kind === "justified_absence" || kind === "ferias";
   const holidayKind = kind === "feriado";
   const debited = kind === "folga";
-  const expectedHours = expectedHoursForDay(store, new Date(date + "T00:00").getDay());
+  const expectedHours = expectedHoursForDay(store, new Date(date + "T00:00").getDay(), date);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm" onClick={onClose}>

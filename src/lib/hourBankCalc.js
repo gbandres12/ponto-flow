@@ -76,9 +76,30 @@ export function shiftHours(shift) {
   return shiftMinutes(shift) / 60;
 }
 
+// Fator da jornada em vigor numa data. Antes da data de mudança registrada na
+// loja (journey_change_date) vale a jornada ANTERIOR (journey_previous_hours),
+// proporcional aos dias da escala. Sem isso o relatório de meses anteriores
+// passava a usar a jornada nova (ex.: 8:24) em dias que ainda eram 8:48.
+export function journeyFactorForDate(store, dateStr) {
+  const change = store?.journey_change_date;
+  const previous = Number(store?.journey_previous_hours) || 0;
+  if (!change || !previous || !dateStr) return 1;
+  if (dateStr >= change) return 1;
+  const current = weeklyExpectedMinutes(store);
+  if (!current) return 1;
+  return (previous * 60) / current;
+}
+
 // Minutos esperados para um dia da semana (0=domingo .. 6=sábado).
 // Prioridade: weekly_schedule[dia].expected_hours -> soma dos turnos -> fallback.
-export function expectedMinutesForDay(store, dow) {
+// Com dateStr, respeita a jornada que valia naquele dia (mudança de jornada).
+export function expectedMinutesForDay(store, dow, dateStr) {
+  const base = rawExpectedMinutesForDay(store, dow);
+  if (!base) return 0;
+  return Math.round(base * journeyFactorForDate(store, dateStr));
+}
+
+function rawExpectedMinutesForDay(store, dow) {
   const ws = store?.weekly_schedule;
   if (ws && ws[WEEK_DAYS[dow]]) {
     const cfg = ws[WEEK_DAYS[dow]];
@@ -96,8 +117,8 @@ export function expectedMinutesForDay(store, dow) {
 }
 
 // Horas esperadas (decimal) — legado.
-export function expectedHoursForDay(store, dow) {
-  return expectedMinutesForDay(store, dow) / 60;
+export function expectedHoursForDay(store, dow, dateStr) {
+  return expectedMinutesForDay(store, dow, dateStr) / 60;
 }
 
 // Segunda-feira (YYYY-MM-DD) da semana de uma data — é a chave da escala que
@@ -119,13 +140,30 @@ export function schedulesForDate(schedules, dateStr) {
 
 // Escala do FUNCIONÁRIO: quando ele tem dias cadastrados (WorkSchedule), ela
 // manda no lugar do padrão da loja — dia sem escala cadastrada é folga.
-// Com dateStr, respeita a escala daquela semana quando ela existe.
+// Com dateStr, respeita a escala daquela semana quando ela existe e a jornada
+// que valia naquele dia (antes da mudança de jornada da loja).
 export function employeeExpectedMinutesForDay(schedules, store, dow, dateStr) {
   const list = schedules || [];
-  if (!list.length) return expectedMinutesForDay(store, dow);
-  return schedulesForDate(list, dateStr)
+  if (!list.length) return expectedMinutesForDay(store, dow, dateStr);
+  const base = schedulesForDate(list, dateStr)
     .filter((s) => s.day_of_week === WEEK_DAYS[dow])
     .reduce((sum, s) => sum + shiftMinutes(s), 0);
+  if (!base) return 0;
+  return Math.round(base * employeeJourneyFactor(list, store, dateStr));
+}
+
+// Jornada anterior do FUNCIONÁRIO: só corrige os dias anteriores à mudança de
+// jornada da loja quando a escala dele acompanha a carga atual da loja (foi
+// migrada junto). Escala com carga própria (ex.: 40h) fica como está.
+function employeeJourneyFactor(schedules, store, dateStr) {
+  const change = store?.journey_change_date;
+  if (!change || !dateStr || dateStr >= change) return 1;
+  const storeCurrent = weeklyExpectedMinutes(store);
+  if (!storeCurrent) return 1;
+  const own = schedulesForDate(schedules, dateStr)
+    .reduce((sum, s) => sum + shiftMinutes(s), 0);
+  if (Math.abs(own - storeCurrent) > 60) return 1;
+  return journeyFactorForDate(store, dateStr);
 }
 
 export function employeeWeeklyExpectedMinutes(schedules, store, dateStr) {
@@ -327,7 +365,8 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
       (s) => s.day_of_week === WEEK_DAYS[dow] && shiftMinutes(s) > 0
     );
     if (!holiday && expectedMin === 0 && !scheduledToday && dayPunches.length > 0) {
-      expectedMin = expectedMinutesForDay(store, dow) || usualDailyMin;
+      expectedMin = expectedMinutesForDay(store, dow, ds)
+        || Math.round(usualDailyMin * journeyFactorForDate(store, ds));
     }
     const isWeekend = expectedMin <= 0;
     const isToday = ds === todayStr;
