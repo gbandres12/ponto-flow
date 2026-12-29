@@ -469,6 +469,7 @@ export function exportFrequencySheet({ employee, store, start, end, punches, adj
   // ---- Seção de alterações no rodapé do extrato (ajustes de dia + edições de marcação) ----
   const DAY_ADJ_KIND_LABEL = {
     worked: "Trabalhado",
+    falta: "Falta não justificada",
     justified_absence: "Falta justificada",
     ferias: "Férias",
     folga: "Folga",

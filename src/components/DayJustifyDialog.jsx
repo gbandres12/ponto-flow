@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { base44 } from "@/api/base44Client";
-import { Loader2, X, Trash2, Pencil, Clock, ShieldOff, PartyPopper } from "lucide-react";
+import { Loader2, X, Trash2, Pencil, Clock, ShieldOff, PartyPopper, AlertTriangle } from "lucide-react";
 import ReasonPicker from "@/components/ReasonPicker";
 import { expectedHoursForDay } from "@/lib/hourBankCalc";
 
@@ -27,6 +27,7 @@ function computeHoursFromTimes(entry, lunchOut, lunchIn, exit) {
 
 const KINDS = [
   { k: "worked", label: "Trabalhou", color: "emerald" },
+  { k: "falta", label: "Falta", color: "rose" },
   { k: "justified_absence", label: "Falta justificada", color: "sky" },
   { k: "ferias", label: "Férias", color: "indigo" },
   { k: "folga", label: "Folga", color: "amber" },
@@ -153,6 +154,7 @@ export default function DayJustifyDialog({ employee, store, date, existing, onCl
                 className={`px-1.5 py-3 rounded-xl text-xs font-medium transition-colors min-h-[44px] ${
                   kind === k.k
                     ? k.color === "emerald" ? "bg-emerald-500 text-white"
+                      : k.color === "rose" ? "bg-rose-500 text-white"
                       : k.color === "sky" ? "bg-sky-500 text-white"
                       : k.color === "amber" ? "bg-amber-500 text-white"
                       : k.color === "violet" ? "bg-violet-500 text-white"
@@ -217,13 +219,23 @@ export default function DayJustifyDialog({ employee, store, date, existing, onCl
             </div>
           )}
 
+          {kind === "falta" && (
+            <div className="flex items-start gap-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 px-3 py-3">
+              <AlertTriangle className="w-4 h-4 text-rose-400 mt-0.5 shrink-0" />
+              <div className="text-xs text-rose-300">
+                <div className="font-medium">Falta não justificada — debita a jornada esperada</div>
+                <div className="text-rose-400/80 mt-0.5">Desconta {expectedHours}h do banco de horas e conta como falta no relatório de frequência.</div>
+              </div>
+            </div>
+          )}
+
           <ReasonPicker
             label="Motivo da alteração *"
             reasonKey={reasonKey}
             onKeyChange={setReasonKey}
             text={reason}
             onTextChange={setReason}
-            textPlaceholder={kind === "worked" ? 'Detalhe a correção (obrigatório para "Outro")' : "Ex.: férias gozadas / falta justificada conforme ficha"}
+            textPlaceholder={kind === "worked" ? 'Detalhe a correção (obrigatório para "Outro")' : kind === "falta" ? "Ex.: não compareceu e não apresentou justificativa" : "Ex.: férias gozadas / falta justificada conforme ficha"}
           />
 
           {error && <div className="text-xs text-rose-400">{error}</div>}

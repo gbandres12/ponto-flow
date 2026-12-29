@@ -22,6 +22,7 @@
       "type": "string",
       "enum": [
         "worked",
+        "falta",
         "justified_absence",
         "ferias",
         "folga",

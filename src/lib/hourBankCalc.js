@@ -20,6 +20,7 @@ import { addDaysStr, dowOfDateStr, lastDayOfMonthStr, resolveStoreTz, zonedDateS
 //    => abona só as horas informadas; o restante da jornada fica devido (saldo negativo).
 //  - Ajuste avulso do gerente:
 //      kind "worked"            => conta como trabalhado (saldo = hours - esperado)
+//      kind "falta"             => falta não justificada: debita a jornada esperada
 //      kind "justified_absence" => fora do cálculo (excluído)
 //      kind "ferias"            => fora do cálculo (excluído)
 //      kind "folga"             => debita a jornada esperada (folga_debitada)
@@ -372,6 +373,11 @@ export function computeEmployeeDays({ employee, store, punches, absences, vacati
         status = DAY_STATUS.folga_debitada;
         balanceMin = -expectedMin;
         note = adj.reason || "Folga";
+      } else if (adj.kind === "falta") {
+        // Falta não justificada lançada pelo gestor: mesma dívida de uma falta comum.
+        status = DAY_STATUS.falta;
+        balanceMin = -expectedMin;
+        note = adj.reason || "Falta não justificada";
       } else if (adj.kind === "folga_concedida") {
         // Folga avulsa marcada no mês: o dia sai do cálculo, sem gerar dívida.
         status = DAY_STATUS.folga;
