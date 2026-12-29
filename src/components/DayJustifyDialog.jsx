@@ -35,8 +35,8 @@ const KINDS = [
   { k: "feriado", label: "Feriado", color: "violet" },
 ];
 
-export default function DayJustifyDialog({ employee, store, date, existing, onClose, onSaved }) {
-  const [kind, setKind] = useState(existing?.kind || "worked");
+export default function DayJustifyDialog({ employee, store, date, existing, initialKind = "worked", onClose, onSaved }) {
+  const [kind, setKind] = useState(existing?.kind || initialKind);
   const [entryTime, setEntryTime] = useState(existing?.entry_time || "");
   const [lunchOut, setLunchOut] = useState(existing?.lunch_out_time || "");
   const [lunchIn, setLunchIn] = useState(existing?.lunch_in_time || "");
@@ -48,7 +48,7 @@ export default function DayJustifyDialog({ employee, store, date, existing, onCl
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const k = existing?.kind || "worked";
+    const k = existing?.kind || initialKind;
     setKind(k);
     setEntryTime(existing?.entry_time || "");
     setLunchOut(existing?.lunch_out_time || "");
@@ -58,7 +58,7 @@ export default function DayJustifyDialog({ employee, store, date, existing, onCl
     setReason(existing?.reason || "");
     setReasonKey(existing?.adjustment_reason || "");
     setError("");
-  }, [existing, date]);
+  }, [existing, date, initialKind]);
 
   // Pré-preenche horários plausíveis para registros antigos sem tempos salvos
   useEffect(() => {

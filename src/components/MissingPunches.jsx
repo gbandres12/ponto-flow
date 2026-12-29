@@ -3,8 +3,20 @@ import { base44 } from "@/api/base44Client";
 import { Loader2, AlertTriangle, CheckCircle2, FileText, Plane, UserX, CalendarOff, Store } from "lucide-react";
 import { kindLabel } from "@/lib/leaveKinds";
 import { schedulesForDate } from "@/lib/hourBankCalc";
+import DayJustifyDialog from "@/components/DayJustifyDialog";
 
 const DOW = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+
+// Ajustes de dia lançados pelo gestor: mesma leitura do banco de horas.
+const ADJ_LABEL = {
+  falta: "Falta não justificada",
+  justified_absence: "Falta justificada",
+  ferias: "Férias",
+  folga: "Folga",
+  folga_concedida: "Folga concedida",
+  feriado: "Feriado",
+  worked: "Ajuste manual",
+};
 
 function dowLabel(d) {
   return new Date(d + "T00:00").toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
@@ -17,30 +29,32 @@ export default function MissingPunches({ date, storeFilter, stores }) {
   const [punches, setPunches] = useState([]);
   const [absences, setAbsences] = useState([]);
   const [vacations, setVacations] = useState([]);
+  const [adjustments, setAdjustments] = useState([]);
+  // Dia aberto para registrar (ou editar) a falta não justificada.
+  const [justify, setJustify] = useState(null);
 
-  useEffect(() => {
-    let live = true;
+  const load = async () => {
     setLoading(true);
-    (async () => {
-      try {
-        const [emps, schs, pnchs, abs, vac] = await Promise.all([
-          base44.entities.Employee.list("-created_date", 500),
-          base44.entities.WorkSchedule.list("created_date", 1000),
-          base44.entities.PunchRecord.filter({ work_date: date }).catch(() => []),
-          base44.entities.Absence.filter({ date }).catch(() => []),
-          base44.entities.Vacation.list("created_date", 500).catch(() => []),
-        ]);
-        if (!live) return;
-        setEmployees(emps);
-        setSchedules(schs);
-        setPunches(pnchs);
-        setAbsences(abs);
-        setVacations(vac);
-      } catch {}
-      if (live) setLoading(false);
-    })();
-    return () => { live = false; };
-  }, [date]);
+    try {
+      const [emps, schs, pnchs, abs, vac, adjs] = await Promise.all([
+        base44.entities.Employee.list("-created_date", 500),
+        base44.entities.WorkSchedule.list("created_date", 1000),
+        base44.entities.PunchRecord.filter({ work_date: date }).catch(() => []),
+        base44.entities.Absence.filter({ date }).catch(() => []),
+        base44.entities.Vacation.list("created_date", 500).catch(() => []),
+        base44.entities.DayAdjustment.filter({ date }).catch(() => []),
+      ]);
+      setEmployees(emps);
+      setSchedules(schs);
+      setPunches(pnchs);
+      setAbsences(abs);
+      setVacations(vac);
+      setAdjustments(adjs);
+    } catch {}
+    setLoading(false);
+  };
+
+  useEffect(() => { load(); }, [date]);
 
   const storeName = (id) => stores.find((s) => s.id === id)?.name || "Sem loja";
 
@@ -63,6 +77,7 @@ export default function MissingPunches({ date, storeFilter, stores }) {
         const hasSchedule = shouldWorkIds.has(e.id);
         const hasPunch = punchEmpIds.has(e.id);
         const absence = absences.find((a) => a.employee_id === e.id);
+        const adjustment = adjustments.find((a) => a.employee_id === e.id);
         const vacation = vacations.find(
           (v) => v.employee_id === e.id && v.start_date <= date && v.end_date >= date
         );
@@ -75,18 +90,29 @@ export default function MissingPunches({ date, storeFilter, stores }) {
             const labels = { medical_certificate: "Atestado médico", justified_absence: "Falta justificada", other: "Ausência" };
             reason = labels[absence.type] || "Ausência";
             if (absence.reason) reason += ` · ${absence.reason}`;
+          } else if (adjustment?.kind === "falta") {
+            // Falta não justificada lançada pelo gestor: é a mesma dívida que o
+            // banco de horas desconta da jornada esperada do dia.
+            status = "absent";
+            reason = adjustment.reason || ADJ_LABEL.falta;
+          } else if (adjustment) {
+            status = "justified";
+            reason = ADJ_LABEL[adjustment.kind] || "Ajuste do dia";
+            if (adjustment.reason) reason += ` · ${adjustment.reason}`;
           } else if (!hasSchedule) { status = "noschedule"; reason = "Sem escala para este dia"; }
           else { status = "missing"; reason = "Sem justificativa"; }
         }
         return {
           id: e.id, name: e.full_name, role: e.role, store_name: storeName(e.store_id),
+          employee: e, adjustment: adjustment || null,
           hasSchedule, hasPunch, status, reason,
         };
       })
       .sort((a, b) => (a.name || "").localeCompare(b.name || "", "pt-BR"));
-  }, [employees, schedules, punches, absences, vacations, date, storeFilter, stores]);
+  }, [employees, schedules, punches, absences, vacations, adjustments, date, storeFilter, stores]);
 
   const missing = rows.filter((r) => r.status === "missing");
+  const absent = rows.filter((r) => r.status === "absent");
   const justified = rows.filter((r) => r.status === "justified" || r.status === "vacation");
   const noSchedule = rows.filter((r) => r.status === "noschedule");
   const present = rows.filter((r) => r.status === "ok");
@@ -97,6 +123,7 @@ export default function MissingPunches({ date, storeFilter, stores }) {
 
   const STATUS_META = {
     missing: { icon: UserX, color: "text-rose-400", bg: "bg-rose-500/10 border-rose-500/20", label: "Sem justificativa" },
+    absent: { icon: AlertTriangle, color: "text-rose-300", bg: "bg-rose-500/15 border-rose-500/30", label: "Falta não justificada" },
     justified: { icon: FileText, color: "text-amber-400", bg: "bg-amber-500/10 border-amber-500/20", label: "Justificado" },
     vacation: { icon: Plane, color: "text-sky-400", bg: "bg-sky-500/10 border-sky-500/20", label: "Férias" },
     noschedule: { icon: CalendarOff, color: "text-[hsl(0_0%_63.9%)]", bg: "bg-[hsl(0_0%_10%)] border-[hsl(0_0%_14.9%)]", label: "Sem escala" },
@@ -119,6 +146,18 @@ export default function MissingPunches({ date, storeFilter, stores }) {
             {r.reason && <span className="text-[11px] text-[hsl(0_0%_63.9%)] truncate">{r.reason}</span>}
           </div>
         </div>
+        {(r.status === "missing" || r.status === "absent") && (
+          <button
+            onClick={() => setJustify({ employee: r.employee, existing: r.adjustment })}
+            className={`shrink-0 px-2.5 py-1.5 rounded-lg text-[11px] font-medium border transition-colors min-h-[34px] ${
+              r.status === "absent"
+                ? "border-[hsl(0_0%_20%)] text-[hsl(0_0%_63.9%)] hover:text-white"
+                : "border-rose-500/30 text-rose-300 hover:bg-rose-500/10"
+            }`}
+          >
+            {r.status === "absent" ? "Editar" : "Registrar falta"}
+          </button>
+        )}
       </div>
     );
   }
@@ -157,6 +196,19 @@ export default function MissingPunches({ date, storeFilter, stores }) {
           </div>
           <div className="rounded-2xl border border-rose-500/20 bg-[hsl(0_0%_7%)] overflow-hidden">
             {missing.map((r) => <Row key={r.id} r={r} />)}
+          </div>
+        </div>
+      )}
+
+      {absent.length > 0 && (
+        <div>
+          <div className="flex items-center gap-2 mb-2 px-1">
+            <UserX className="w-4 h-4 text-rose-300" />
+            <h3 className="text-sm font-medium text-rose-300">Faltas registradas ({absent.length})</h3>
+            <span className="text-[11px] text-[hsl(0_0%_45%)]">descontam a jornada no banco de horas</span>
+          </div>
+          <div className="rounded-2xl border border-rose-500/30 bg-[hsl(0_0%_7%)] overflow-hidden">
+            {absent.map((r) => <Row key={r.id} r={r} />)}
           </div>
         </div>
       )}
@@ -202,6 +254,18 @@ export default function MissingPunches({ date, storeFilter, stores }) {
           <UserX className="w-10 h-10 mx-auto mb-3 opacity-40" />
           <p className="text-sm">Nenhum funcionário ativo encontrado.</p>
         </div>
+      )}
+
+      {justify && (
+        <DayJustifyDialog
+          employee={justify.employee}
+          store={stores.find((s) => s.id === justify.employee.store_id)}
+          date={date}
+          existing={justify.existing}
+          initialKind="falta"
+          onClose={() => setJustify(null)}
+          onSaved={() => { setJustify(null); load(); }}
+        />
       )}
     </div>
   );
